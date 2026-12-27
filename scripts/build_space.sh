@@ -25,7 +25,13 @@ fi
 grep -E '^\[' "$log"
 "$python" -I scripts/encode_lightmap.py "$work" "$out"
 npx gltf-transform webp "$out/scene.glb" "$out/scene.glb" --quality 88 > /dev/null
-rm -rf "$public"
+previous=$work/previous  # kept until the new space is in place
+rm -rf "$previous"
 mkdir -p "$(dirname "$public")"
-mv "$out" "$public"
+if [ -d "$public" ]; then mv "$public" "$previous"; fi
+if ! mv "$out" "$public"; then
+  if [ -d "$previous" ]; then mv "$previous" "$public"; fi
+  exit 1
+fi
+rm -rf "$previous"
 du -ch "$public"/*

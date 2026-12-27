@@ -42,3 +42,8 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
   - Left out because SketchUp hides it: five plain groups (11 faces) and about 2,300 lines, nearly all from the technical drawing.
   - The bathroom lamps are not in the model; they were added because no sun reaches those rooms.
   - Not checked: a real phone.
+- **L12** Native review of 2158e87..e69f9e6 (lineage `review-2d323d85e50e6859`) stopped as `escalated`, not approved. Both blocking findings were checked by hand:
+  - R3-001 (drawing lines never get the viewport size) is wrong: three.js sets it in `LineSegments2.onBeforeRender`; measured 1200x750, then 800x600 after a resize.
+  - R4-001 (configs with the old `bake.probe` field fail) is true and intended: both configs in the repository use `probes`.
+  - R4-002 (publishing deletes the old space first) fixed: it is moved aside and restored if the move fails. Tried in a scratch directory.
+  - Left as is: if the drawing or a reflection file fails to load, the page shows its error message; `check_walk.js` does not check door angles, which were checked separately.
