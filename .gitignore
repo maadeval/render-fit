@@ -1,0 +1,8 @@
+.DS_Store
+.venv/
+node_modules/
+dist/
+work/
+input/
+.atl/
+__pycache__/
