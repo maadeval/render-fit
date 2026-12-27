@@ -11,6 +11,7 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
 - **S4** "con un personaje que se puede mover dentro de la estructura": the character moves and stays inside (collides with walls and furniture).
 - **S5** Use Sculta where it helps to drive the 3D work: "quiero que uses esto https://github.com/wrong-nebula/sculta para poder comunicarte de una manera mas eficiente con blender".
 - **S6** Later, out of scope now: "despues queiro crear un framework que me sirva a tener algo automatizado [...] con cualquier modelo". Now: "Ahora hagamos que funcione".
+- **S7** The whole file is on the page: "quiero que muestres en la web todo lo que hay en el archivo de sketchup que te pase, no solo esa parte". What SketchUp hides (hidden tags and entities) stays hidden.
 
 ## Tasks
 
@@ -18,6 +19,8 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
 - [x] **T2** (S2, S5) Blender headless: clean up, PBR materials, lights, lightmap bake, GLB. Route: inline. Commit: 8804091, 7513924
 - [x] **T3** (S3, S4) Web viewer: baked scene, character, camera, collisions. Route: inline. Commit: 4df1aad
 - [x] **T4** (S1-S4) One command runs the whole pipeline; README; check in a real browser. Route: inline. Commit: 7513924, 4df1aad
+- [x] **T5** (S7) Export edges and drawings; bake every building of the file; doors apart. Route: inline. Commit: d5697d0
+- [x] **T6** (S7, S4) Viewer: places, aerial view, doors that open, drawings on the ground; checks in a real browser. Route: inline. Commit: 4500d62
 
 ## Log
 
@@ -29,3 +32,13 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
 - **L6** Evidence, T4: pinned Python dependencies installed in a clean environment export the model; full build, `--preview` and `npm run build` succeed.
 - **L7** Decision: the sun is baked a second time on its own, so the character's shadow only removes light where the sun really arrives.
 - **L8** Slices: 8804091 has 713 authored lines, over the ~400 guide; how to deliver it is decided when publishing.
+- **L9** User, verbatim: "buenisimo, antes de ir para ese lado quiero que muestres en la web todo lo que hay en el archivo de sketchup que te pase, no solo esa parte".
+- **L10** Finding: besides the office, the file holds a roofless building with three rooms (doors, windows, a loft with a ladder), a site plan drawn on the ground (`Grupo#20`) and `tecnico inicial.dwg`, which only holds scattered CAD symbols.
+- **L11** Evidence for T5 and T6, full bake of `spaces/mediterraneo.json` (4096 px, 400 samples), headless Chromium on an M4 Pro:
+  - 60-61 fps in the nine places, no console errors. `npm run build` passes.
+  - Page against Cycles, mean difference of 255: 4.8 to 6.3 in eight views, 8.6 in the office.
+  - `check_walk.js`: 0 walls crossed from every place, no falls, the nine doors crossed both ways.
+  - `spaces/escritorio.json` still builds (preview) and loads without errors.
+  - Left out because SketchUp hides it: five plain groups (11 faces) and about 2,300 lines, nearly all from the technical drawing.
+  - The bathroom lamps are not in the model; they were added because no sun reaches those rooms.
+  - Not checked: a real phone.
