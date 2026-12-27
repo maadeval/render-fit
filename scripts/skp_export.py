@@ -57,12 +57,13 @@ def main(source, out):
             name = layer.name if layer else ""
         return name in hidden_tags
 
-    points, uvs, back_uvs, fronts, backs, objects = [], [], [], [], [], []
+    points, uvs, back_uvs, fronts, backs, objects, faces = [], [], [], [], [], [], []
+    face_count = 0
     names = []
     failed = 0
 
     def walk(definition, matrix, inherited, path):
-        nonlocal failed
+        nonlocal failed, face_count
         edges = {i: (e.v1_id, e.v2_id) for i, e in definition.edges.items()}
         vertices = {i: (v.x, v.y, v.z) for i, v in definition.vertices.items()}
         m = np.array(matrix, float).reshape(4, 4).T[:3, :3]
@@ -90,6 +91,7 @@ def main(source, out):
                 size = (mat.texture.width, mat.texture.height) if mat and mat.texture else (1 / INCH, 1 / INCH)
                 return compute_face_uv(p, xr, yr, transform, *size)
 
+            face_count += 1
             for tri in triangles:
                 local = np.array([vertices[v] for v in tri])
                 if np.dot(np.cross(local[1] - local[0], local[2] - local[0]), face.normal) < 0:
@@ -101,6 +103,7 @@ def main(source, out):
                 fronts.append(material_id(front))
                 backs.append(material_id(back))
                 objects.append(object_id)
+                faces.append(face_count)
         for instance in definition.instances:
             child = model.definitions.get(instance.ref_idx)
             if child is None or instance.hidden or tag_hidden(instance):
@@ -111,7 +114,7 @@ def main(source, out):
 
     walk(model.root, IDENTITY, None, [])
     np.savez_compressed(out / "geometry.npz", points=np.array(points), uv=np.array(uvs), back_uv=np.array(back_uvs),
-                        front=np.array(fronts), back=np.array(backs), object=np.array(objects))
+                        front=np.array(fronts), back=np.array(backs), object=np.array(objects), face=np.array(faces))
     camera = model.camera
     (out / "scene.json").write_text(json.dumps({
         "source": Path(source).name, "materials": materials, "objects": names,

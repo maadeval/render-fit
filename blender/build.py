@@ -2,7 +2,8 @@
 
 blender -b --factory-startup -P blender/build.py -- <space.json> <work_dir> <out_dir> [--preview]
 
-Writes scene.glb (UV0 textures, UV1 lightmap), lightmap.png, probe.hdr, collision.glb and space.json.
+Writes scene.glb (UV0 textures, UV1 lightmap), probe.hdr, collision.glb and space.json to out_dir,
+and the float bakes lightmap.npy and sunlight.npy plus two reference renders to work_dir.
 """
 import fnmatch
 import json
@@ -126,6 +127,10 @@ def visible_sides(points):
 def build_mesh(data, materials):
     points = data["points"]
     sides = visible_sides(points)
+    # Decide per face: triangles of one face must not end up on different planes.
+    _, face = np.unique(data["face"], return_inverse=True)
+    for side in (0, 1):
+        sides[:, side] = np.bincount(face, sides[:, side])[face] > 0
     print(f"[mesh] {len(points)} triangles; front only {(sides[:, 0] & ~sides[:, 1]).sum()}, back only "
           f"{(~sides[:, 0] & sides[:, 1]).sum()}, both {sides.all(1).sum()}, never seen {(~sides.any(1)).sum()}")
     default = len(materials) - 1
@@ -317,9 +322,9 @@ def lightmap_uvs(objects):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def bake(objects):
+def bake(objects, name, direct_only=False):
     size = config["bake"]["size"] // (4 if preview else 1)
-    image = bpy.data.images.new("lightmap", size, size, float_buffer=True, alpha=False)
+    image = bpy.data.images.new(name, size, size, float_buffer=True, alpha=False)
     image.colorspace_settings.name = "Non-Color"
     for material in {s.material for o in objects for s in o.material_slots}:
         node = material.node_tree.nodes.new("ShaderNodeTexImage")
@@ -330,7 +335,7 @@ def bake(objects):
     for obj in objects:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=6, margin_type="EXTEND", use_clear=True)
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT"} if direct_only else {"DIRECT", "INDIRECT"}, margin=6, margin_type="EXTEND", use_clear=True)
     for material in bpy.data.materials:
         node = material.node_tree and material.node_tree.nodes.get("bake-target")
         if node:
@@ -338,8 +343,8 @@ def bake(objects):
     pixels = np.zeros(size * size * 4, np.float32)
     image.pixels.foreach_get(pixels)
     light = pixels.reshape(size, size, 4)[::-1, :, :3]
-    np.save(work / "lightmap.npy", light)
-    print("[bake]", size, "mean", light.mean().round(3), "p99.5", np.percentile(light, 99.5).round(3))
+    np.save(work / f"{name}.npy", light)
+    print("[bake]", name, size, "mean", light.mean().round(3), "p99.5", np.percentile(light, 99.5).round(3))
 
 
 def render_probe():
@@ -407,7 +412,13 @@ def main():
     lightmap_uvs(baked)
     towards_sun = build_light()
     setup_cycles(32 if preview else config["bake"]["samples"])
-    bake(baked)
+    bake(baked, "lightmap")
+    # Sun alone, so the page knows exactly where the character can cast a shadow.
+    background = bpy.context.scene.world.node_tree.nodes["Background"].inputs["Strength"]
+    sky_strength, background.default_value = background.default_value, 0
+    bpy.context.scene.cycles.samples = 64
+    bake(baked, "sunlight", direct_only=True)
+    background.default_value = sky_strength
     for obj in baked:
         obj.data.uv_layers.active = obj.data.uv_layers["UVMap"]
         obj.data.uv_layers["UVMap"].active_render = True
@@ -420,7 +431,8 @@ def main():
     (work / "space.json").write_text(json.dumps({
         "spawn": to_web(config["spawn"]["position"]), "look": to_web(config["spawn"]["look"]),
         "stage": {"center": to_web([centre[0], centre[1], config["stage"]["z"]]), "radius": config["stage"]["radius"]},
-        "probe": to_web(config["bake"]["probe"]), "sun": to_web(towards_sun), "characterHeight": config["character_height"],
+        "probe": to_web(config["bake"]["probe"]), "title": config.get("title"),
+        "sun": {"direction": to_web(towards_sun), "color": config["sun"]["color"], "strength": config["sun"]["strength"]}, "characterHeight": config["character_height"],
     }))
     bpy.ops.wm.save_as_mainfile(filepath=str(work / "space.blend"))
 

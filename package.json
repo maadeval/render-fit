@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "space": "scripts/build_space.sh",
     "dev": "vite web",
     "build": "vite build web",
     "preview": "vite preview web"

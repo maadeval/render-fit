@@ -1,4 +1,6 @@
-"""Turn the float lightmap into a WebP the browser can use, and write its range into space.json.
+"""Turn the float bakes into WebP: the light, and the share of direct sun in it.
+
+The light becomes a WebP the browser can use, and write its range into space.json.
 
 Stored as sRGB(light / range), so the GPU decodes it for free. Usage: encode_lightmap.py work_dir out_dir
 """
@@ -21,6 +23,10 @@ def main(work, out):
     Image.fromarray(value.round().clip(0, 255).astype("uint8")).save(path, quality=90, method=5)
     info = json.loads((Path(work) / "space.json").read_text())
     info["lightmapRange"] = top
+
+    # Sun over its full strength facing it: visibility * cosine, 0..1, linear.
+    sun = np.nan_to_num(np.load(Path(work) / "sunlight.npy"))[:, :, 0] * np.pi / (info["sun"]["strength"] * info["sun"]["color"][0])
+    Image.fromarray((sun.clip(0, 1) * 255).round().astype("uint8")).save(Path(out) / "sunlight.webp", quality=85, method=5)
     (Path(out) / "space.json").write_text(json.dumps(info, indent=1))
     print(f"[lightmap] {light.shape[1]} px, range {top:.2f}, {path.stat().st_size / 1e6:.2f} MB")
 
