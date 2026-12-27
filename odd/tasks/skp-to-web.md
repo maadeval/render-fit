@@ -14,13 +14,18 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
 
 ## Tasks
 
-- [ ] **T1** (S1) Read the `.skp` and export clean geometry, materials and tags. Route: inline. Commit: -
-- [ ] **T2** (S2, S5) Blender headless: clean up, PBR materials, lights, lightmap bake, GLB. Route: inline. Commit: -
-- [ ] **T3** (S3, S4) Web viewer: baked scene, character, camera, collisions. Route: inline. Commit: -
-- [ ] **T4** (S1-S4) One command runs the whole pipeline; README; check in a real browser. Route: inline. Commit: -
+- [x] **T1** (S1) Read the `.skp` and export clean geometry, materials and tags. Route: inline. Commit: 8804091, 7513924
+- [x] **T2** (S2, S5) Blender headless: clean up, PBR materials, lights, lightmap bake, GLB. Route: inline. Commit: 8804091, 7513924
+- [x] **T3** (S3, S4) Web viewer: baked scene, character, camera, collisions. Route: inline. Commit: 4df1aad
+- [x] **T4** (S1-S4) One command runs the whole pipeline; README; check in a real browser. Route: inline. Commit: 7513924, 4df1aad
 
 ## Log
 
 - **L1** Original request, verbatim: "Hola! Quiero en este proyecto encarar algo que hemos hablado en el proyecto de framework-video: Quiero a partir de un archivo de sketchup poder pasar por blender, optimizar las luces, sombras y materiales para poder renderizar en la web el espacio de sketchup con un personaje que se puede mover dentro de la estructura. Aca hay un archivo de sketchup '/Users/madeval/Downloads/MILIMETROS_MEDITERRÁNEO escritorio.skp' No tengo descargado blender, y quiero que uses esto https://github.com/wrong-nebula/sculta para poder comunicarte de una manera mas eficiente con blender. La idea es poder hacerlo y despues queiro crear un framework que me sirva a tener algo automatizado que me haga estos procesos para que con cualquier modelo independientemente de lo potente que sea, poder tener muy buenos resultados. Ahora hagamos que funcione"
 - **L2** Finding: Sculta is not a bridge to Blender, it replaces it for mesh modelling. It cannot read `.skp` or bake light. Its role here is mesh inspection, previews and authored parts; Blender (Cycles) does materials and light.
 - **L3** Decision: `openskp` (MIT, pure Python) reads the `.skp`, so neither SketchUp nor its SDK is needed.
+- **L4** Evidence, T2: web view against Cycles at the same exposure, 1280x800, two viewpoints: mean absolute difference 7.2 and 7.1 of 255. Known difference: the thin gap between drawers is black on the web.
+- **L5** Evidence, T3: Chromium on the M4 Pro GPU, 62 fps, no console errors; keyboard, drag, first person, touch stick and failed-load message checked. `scripts/check_walk.js`: 0 walls crossed in 16 directions (14 with collisions turned off, so the check does detect them).
+- **L6** Evidence, T4: pinned Python dependencies installed in a clean environment export the model; full build, `--preview` and `npm run build` succeed.
+- **L7** Decision: the sun is baked a second time on its own, so the character's shadow only removes light where the sun really arrives.
+- **L8** Slices: 8804091 has 713 authored lines, over the ~400 guide; how to deliver it is decided when publishing.
