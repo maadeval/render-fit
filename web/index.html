@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#d9d4cc" />
+    <link rel="icon" href="data:," />
+    <title>Recorrido</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Recorrido 3D del espacio"></canvas>
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <p id="hint">
+      <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> caminar</span>
+      <span class="keys"><kbd>Shift</kbd> correr</span>
+      <span>Arrastrar para mirar</span>
+      <span>Rueda o pellizco para acercar</span>
+    </p>
+    <button id="mode" type="button">Primera persona</button>
+    <div id="loading" role="status"><b>Cargando</b><progress max="1" value="0"></progress></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
