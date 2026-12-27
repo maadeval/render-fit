@@ -6,12 +6,14 @@ cd "$(dirname "$0")/.."
 config=${1:?usage: scripts/build_space.sh spaces/<name>.json [--preview]}
 name=$(basename "$config" .json)
 work=work/$name
-out=web/public/space
+public=web/public/space
+out=$work/out  # published only once everything worked
 python=.venv/bin/python
 blender=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}
 source=$("$python" -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["source"])' "$config")
 
-mkdir -p "$work" "$out"
+rm -rf "$out"
+mkdir -p "$out"
 "$python" -I scripts/skp_export.py "$source" "$work"
 "$python" -I scripts/texture_maps.py "$work"
 log=$work/blender.log
@@ -23,4 +25,7 @@ fi
 grep -E '^\[' "$log"
 "$python" -I scripts/encode_lightmap.py "$work" "$out"
 npx gltf-transform webp "$out/scene.glb" "$out/scene.glb" --quality 88 > /dev/null
-du -ch "$out"/* | tail -7
+rm -rf "$public"
+mkdir -p "$(dirname "$public")"
+mv "$out" "$public"
+du -ch "$public"/*

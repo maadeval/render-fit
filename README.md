@@ -22,11 +22,13 @@ Blender is expected at `/Applications/Blender.app`. Set `BLENDER=/path/to/blende
 ## Use
 
 ```bash
-npm run space -- spaces/escritorio.json            # full quality, about 2 minutes on an M4 Pro
-npm run space -- spaces/escritorio.json --preview  # quick and noisy, to adjust the config
+npm run space -- spaces/mediterraneo.json            # full quality, about 7 minutes on an M4 Pro
+npm run space -- spaces/mediterraneo.json --preview  # quick and rough, to adjust the config
 npm run dev                                        # open the URL it prints
 npm run build                                      # static site in web/dist
 ```
+
+There are two configs for the same file: `mediterraneo.json` shows everything in it, `escritorio.json` only the office.
 
 `.skp` files go in `input/`, which git ignores. The generated space is committed, so the page runs without rebuilding.
 
@@ -37,6 +39,9 @@ npm run build                                      # static site in web/dist
 | Look | Drag | Drag |
 | Zoom | Wheel | Pinch |
 | First person | Button | Button |
+| Jump to a place, see it from above | Buttons at the top | Buttons at the top |
+
+Doors open when the character comes near.
 
 ## Add a space
 
@@ -47,25 +52,32 @@ npm run build                                      # static site in web/dist
 | Field | Meaning |
 | --- | --- |
 | `source`, `title` | The `.skp` and the page title |
-| `bounds` | Box to keep. Everything outside is dropped |
+| `bounds` | Box with the 3D part: it is lit and walked into. The rest is dropped, or drawn flat with `drawings` |
+| `drawings` | `true` to show the lines and flat faces outside `bounds`, such as CAD plans |
 | `spawn` | Where the character starts and looks. Must be in open air: visible faces are found from here |
-| `stage` | Floor disc around the space; the character cannot leave it |
+| `stage` | Floor disc around the space; the character cannot leave it. `center` moves it; `baked_radius` keeps the baked part small when `radius` is large |
+| `places` | Buttons to jump to: `position` and `look` to stand there, `target` and `distance` to see it from above. The page opens on the first one |
+| `doors` | SketchUp names of a `door`, its moving `leaf` and its `handle`. The hinge goes on the side away from the handle |
+| `lamps` | Extra warm lights for rooms the sun does not reach: `position`, `power`, `color` |
 | `character_height` | Metres |
 | `sun`, `sky` | Direction in degrees, strength and linear colours |
-| `bake` | Lightmap size in pixels, samples, and `probe`, the point reflections are captured from |
+| `bake` | Lightmap size in pixels, samples, and `probes`, the points reflections are captured from; each face uses the nearest |
+| `references` | Views to render in Cycles, to compare with the page |
 | `materials` | Rules by SketchUp material name, with wildcards: `color`, `roughness`, `metallic`, `bump`, `glass` |
 
 In a pattern, write a literal `[` as `[[]`.
 
 ## Check
 
-- `work/<name>/reference-in.png` and `reference-out.png` are Cycles renders to compare the page against. Their viewpoints are set in `blender/build.py`.
-- `scripts/check_walk.js`, pasted in the browser console, walks in 16 directions and reports how many times a wall was crossed. It must be 0.
-- If a build fails, the full log is `work/<name>/blender.log`.
+- `work/<name>/reference-*.png` are Cycles renders of the views in `references`, to compare the page against.
+- `scripts/check_walk.js`, pasted in the browser console, walks in 16 directions from every place and through every door. `crossed` must be 0 and every door must read `through`.
+- If a build fails, the published space stays as it was and the full log is `work/<name>/blender.log`.
 
 ## Limits
 
 - One space at a time, and its light is fixed: moving furniture or the sun means baking again.
-- Gaps of a few millimetres, such as between drawers, can look darker than in Cycles.
+- Surfaces pressed against others, such as the edge of a closed door, get an estimated light instead of a baked one.
+- Doors keep the light of when they are closed.
+- What SketchUp hides (tags and entities) is not exported.
 - The character is the Xbot mannequin from the three.js examples (Mixamo). Check its terms before publishing.
 - [Sculta](https://github.com/wrong-nebula/sculta) is installed to inspect meshes (`npx sculta inspect --yup web/public/space/collision.glb`). It is not a Blender bridge and cannot read `.skp` or bake light, so Blender runs headless from a script.

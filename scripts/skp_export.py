@@ -1,4 +1,4 @@
-"""Read a .skp and write plain arrays Blender can load: geometry.npz, scene.json and textures/.
+"""Read a .skp and write plain arrays Blender can load: geometry.npz (faces and edges), scene.json and textures/.
 
 Coordinates are metres, Z up, exactly as in SketchUp. Hidden entities and hidden tags are skipped.
 Usage: skp_export.py model.skp out_dir
@@ -57,7 +57,7 @@ def main(source, out):
             name = layer.name if layer else ""
         return name in hidden_tags
 
-    points, uvs, back_uvs, fronts, backs, objects, faces = [], [], [], [], [], [], []
+    points, uvs, back_uvs, fronts, backs, objects, faces, lines = [], [], [], [], [], [], [], []
     face_count = 0
     names = []
     failed = 0
@@ -104,6 +104,9 @@ def main(source, out):
                 backs.append(material_id(back))
                 objects.append(object_id)
                 faces.append(face_count)
+        for edge in definition.edges.values():
+            if not (edge.hidden or edge.soft or edge.smooth or tag_hidden(edge)):
+                lines.append([[c * INCH for c in transform_point(matrix, *vertices[v])] for v in (edge.v1_id, edge.v2_id)])
         for instance in definition.instances:
             child = model.definitions.get(instance.ref_idx)
             if child is None or instance.hidden or tag_hidden(instance):
@@ -114,13 +117,14 @@ def main(source, out):
 
     walk(model.root, IDENTITY, None, [])
     np.savez_compressed(out / "geometry.npz", points=np.array(points), uv=np.array(uvs), back_uv=np.array(back_uvs),
-                        front=np.array(fronts), back=np.array(backs), object=np.array(objects), face=np.array(faces))
+                        front=np.array(fronts), back=np.array(backs), object=np.array(objects), face=np.array(faces),
+                        lines=np.array(lines).reshape(-1, 2, 3))
     camera = model.camera
     (out / "scene.json").write_text(json.dumps({
         "source": Path(source).name, "materials": materials, "objects": names,
         "camera": camera and {"eye": [c * INCH for c in camera.eye], "target": [c * INCH for c in camera.target], "fov": camera.fov},
     }, indent=1, ensure_ascii=False))
-    print(f"{len(points)} triangles, {len(names)} objects, {len(materials)} materials, {failed} faces failed")
+    print(f"{len(points)} triangles, {len(lines)} edges, {len(names)} objects, {len(materials)} materials, {failed} faces failed")
 
 
 if __name__ == "__main__":
