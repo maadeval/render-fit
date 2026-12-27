@@ -24,11 +24,12 @@ Blender is expected at `/Applications/Blender.app`. Set `BLENDER=/path/to/blende
 ```bash
 npm run space -- spaces/mediterraneo.json            # full quality, about 7 minutes on an M4 Pro
 npm run space -- spaces/mediterraneo.json --preview  # quick and rough, to adjust the config
+npm run space -- spaces/equipamiento.json         # loose furniture on open ground, about 4 minutes
 npm run dev                                        # open the URL it prints
 npm run build                                      # static site in web/dist
 ```
 
-There are two configs for the same file: `mediterraneo.json` shows everything in it, `escritorio.json` only the office.
+Configs in `spaces/`: `mediterraneo.json` shows everything in `input/escritorio.skp`; `escritorio.json` only its office; `equipamiento.json` shows `input/equipamiento.skp`, loose furniture on open ground with no walls or doors.
 
 `.skp` files go in `input/`, which git ignores. The generated space is committed, so the page runs without rebuilding.
 
@@ -46,7 +47,7 @@ Doors open when the character comes near.
 ## Add a space
 
 1. List what the file contains: `.venv/bin/python -I scripts/inspect_skp.py input/<file>.skp`
-2. Copy `spaces/escritorio.json` and edit it. Coordinates are SketchUp's, in metres, Z up.
+2. Copy the closest of `spaces/*.json` and edit it. Coordinates are SketchUp's, in metres, Z up.
 3. Run `npm run space` with the new file. It replaces the space in `web/public/space`.
 
 | Field | Meaning |
@@ -55,7 +56,7 @@ Doors open when the character comes near.
 | `bounds` | Box with the 3D part: it is lit and walked into. The rest is dropped, or drawn flat with `drawings` |
 | `drawings` | `true` to show the lines and flat faces outside `bounds`, such as CAD plans |
 | `spawn` | Where the character starts and looks. Must be in open air: visible faces are found from here |
-| `stage` | Floor disc around the space; the character cannot leave it. `center` moves it; `baked_radius` keeps the baked part small when `radius` is large |
+| `stage` | Floor disc around the space. The character stays within 0.6 of `radius` from `center`, so `radius` must reach the farthest place with room to spare. `baked_radius` is how much of the disc is baked; beyond it the rim light repeats |
 | `places` | Buttons to jump to: `position` and `look` to stand there, `target` and `distance` to see it from above. The page opens on the first one |
 | `doors` | SketchUp names of a `door`, its moving `leaf` and its `handle`. The hinge goes on the side away from the handle |
 | `lamps` | Extra warm lights for rooms the sun does not reach: `position`, `power`, `color` |

@@ -47,3 +47,14 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
   - R4-001 (configs with the old `bake.probe` field fail) is true and intended: both configs in the repository use `probes`.
   - R4-002 (publishing deletes the old space first) fixed: it is moved aside and restored if the move fails. Tried in a scratch directory.
   - Left as is: if the drawing or a reflection file fails to load, the page shows its error message; `check_walk.js` does not check door angles, which were checked separately.
+- **L13** User, verbatim: "Buenisimo, vamos a hacer una prueba con un modelo mas chico (el que tengo ahora) con el archivo '/Users/madeval/Downloads/Equipamiento mediterraneo.skp' para ver como funciona"
+- **L14** Finding, `Equipamiento mediterraneo.skp`: 5,203 faces, 15,896 triangles, 375 objects, 16 materials, no hidden tags, no doors, no drawings. There are no walls or roof: loose furniture on open ground across 74 m of site: a kitchen booth (x 9.7..14.8, y -71.3..-67.6), a brick gable with shelves and bench (x 1.4..5.8, y -42.6..-40.7), an L-shaped wardrobe (x 4.9..8.1, y -25.9..-25.0), low units (x 10.1..14.1, y -1.8..1.4), a tall shelf (x 6.0..7.5, y 2.45..2.95) and three floor labels, DORMITORIO TOMAS, FEDERICA and PILAR (x 18.5..19.1), extruded 3 cm high with no material.
+- **L15** Evidence, trial with `spaces/equipamiento.json`:
+  - Written by hand for this file: bounds, spawn, stage (centre, radius 68, baked radius 45), six places and their references, five probes, sun and sky, and material rules for 16 materials.
+  - The pipeline did the rest: 226 triangles never seen, glass as its own object, texture maps, no doors and no drawing.
+  - First run put three places in the wrong spot: the character is kept within 0.6 of `stage.radius` of the centre, so radius 43 cut everything beyond 25.8 m. Radius 68 fixed it; noted in the README.
+  - Full bake (4096 px, 400 samples) took 4 minutes and fits in 5.5 MB. 60 fps in the six places, no console errors. `npm run build` passes.
+  - Page against Cycles, mean difference of 255: general 4.8, cocina 8.3, ladrillo 7.5, vestidor 6.5, cómoda 5.4, placard 6.6.
+  - `check_walk.js`: 0 crossed from every place, no falls. No doors to check.
+  - First person, drag, wheel, zoom out of the aerial view and a 390 px phone viewport checked; no console errors.
+  - In the preview the floor labels looked broken and the wardrobe had a dark smudge; both were gone at full resolution.
