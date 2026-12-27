@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { Character } from './character.js';
 import { Collider } from './collider.js';
+import { Doors } from './doors.js';
+import { drawing } from './drawing.js';
 import { Input } from './input.js';
 import { bakedMaterial, sky } from './materials.js';
 
@@ -12,19 +14,22 @@ const url = (path) => `${import.meta.env.BASE_URL}${path}`;
 
 async function load(manager) {
   const gltf = new GLTFLoader(manager);
-  const [info, room, solid, body, light, sunlight, probe] = await Promise.all([
-    fetch(url('space/space.json')).then((r) => {
-      if (!r.ok) throw new Error(`space.json: ${r.status}`);
-      return r.json();
-    }),
+  const get = async (path) => {
+    const r = await fetch(url(path));
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    return r;
+  };
+  const info = await (await get('space/space.json')).json();
+  const [room, solid, body, light, sunlight, lines, ...probes] = await Promise.all([
     gltf.loadAsync(url('space/scene.glb')),
     gltf.loadAsync(url('space/collision.glb')),
     gltf.loadAsync(url('character/walker.glb')),
     new THREE.TextureLoader(manager).loadAsync(url('space/lightmap.webp')),
     new THREE.TextureLoader(manager).loadAsync(url('space/sunlight.webp')),
-    new HDRLoader(manager).loadAsync(url('space/probe.hdr')),
+    info.drawing && get('space/drawing.bin').then((r) => r.arrayBuffer()),
+    ...info.probes.map((_, i) => new HDRLoader(manager).loadAsync(url(`space/probe-${i}.hdr`))),
   ]);
-  return { info, room, solid, body, light, sunlight, probe };
+  return { info, room, solid, body, light, sunlight, lines, probes };
 }
 
 async function start() {
@@ -37,16 +42,20 @@ async function start() {
   const manager = new THREE.LoadingManager();
   const progress = $('loading').querySelector('progress');
   manager.onProgress = (_, done, total) => { progress.value = done / total; };
-  const { info, room, solid, body, light, sunlight, probe } = await load(manager);
+  const { info, room, solid, body, light, sunlight, lines, probes } = await load(manager);
   if (info.title) document.title = info.title;
 
   const scene = new THREE.Scene();
   scene.add(sky());
-  probe.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromEquirectangular(probe).texture;
+  const reflections = probes.map((probe, i) => {
+    probe.mapping = THREE.EquirectangularReflectionMapping;
+    const { texture } = pmrem.fromEquirectangular(probe);
+    probe.dispose();
+    return { texture, at: new THREE.Vector3(...info.probes[i]) };
+  });
   pmrem.dispose();
-  probe.dispose();
+  const reflectionAt = (p) => reflections.reduce((a, b) => (b.at.distanceToSquared(p) < a.at.distanceToSquared(p) ? b : a)).texture;
 
   const sunDirection = new THREE.Vector3(...info.sun.direction).normalize();
   const sun = new THREE.DirectionalLight(new THREE.Color(...info.sun.color), info.sun.strength);
@@ -69,31 +78,90 @@ async function start() {
   const { center, radius } = info.stage;
   const fade = new THREE.Vector4(center[0], center[1], center[2], radius);
   const anisotropy = renderer.capabilities.getMaxAnisotropy();
+  room.scene.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const middle = new THREE.Vector3();
   room.scene.traverse((o) => {
     if (!o.isMesh) return;
-    const m = o.material;
+    // A material with several parts makes one mesh each, under a group with the part's name.
+    const name = o.parent === room.scene ? o.name : o.parent.name || o.name;
+    const m = o.material = o.material.clone();
+    const zone = /^space-(\d+)$/.exec(name);
+    m.envMap = zone ? reflections[zone[1]].texture : reflectionAt(box.setFromObject(o).getCenter(middle));
     for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = anisotropy;
+    if (name === 'drawing') {
+      o.material = new THREE.MeshBasicMaterial({ color: m.color });
+      o.position.y += 0.003;
+      return;
+    }
     if (!o.geometry.attributes.uv1 || m.transparent) {
       m.envMapIntensity = 1.6;
       m.depthWrite = false;
       return;
     }
     o.receiveShadow = true;
+    if (m.name === 'stage') {
+      // Drawings and floors lie right on the ground: keep it behind them at any distance.
+      Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 });
+      m.envMap = reflections[0].texture;
+    }
     bakedMaterial(m, { lightMap: light, sunMap: sunlight, range: info.lightmapRange, fade: m.name === 'stage' ? fade : null });
   });
   scene.add(room.scene);
 
+  if (lines) scene.add(drawing(lines, info.drawing));
+
   const collider = new Collider(solid.scene);
-  const character = new Character(body, info.characterHeight, collider, info.stage);
+  const opaque = new Collider(solid.scene, (o) => /-glass/.test(`${o.name} ${o.parent.name}`));
+  const doors = new Doors(info.doors, room.scene);
+  const character = new Character(body, info.characterHeight, collider, opaque, info.stage);
   const spawn = new THREE.Vector3(...info.spawn);
   character.place(spawn, new THREE.Vector3(...info.look));
   scene.add(character.object);
 
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.03, 200);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.03, 400);
   const input = new Input(canvas, $('stick'));
-  const view = { yaw: character.heading + Math.PI, pitch: 0.12, distance: 2.4, now: 2.4, first: false };
+  const view = { yaw: character.heading + Math.PI, pitch: 0.12, distance: 2.4, now: 2.4, first: false, orbit: null };
+
+  let walked = 0; // metres since the last jump
+  let total = 0;
+  const places = $('places');
+  function mark(name) {
+    for (const b of places.children) b.setAttribute('aria-pressed', b.textContent === name);
+  }
+
+  /** Jump to a place: a spot to stand on and, with a distance, a point to look at from above. */
+  function goTo(place) {
+    if (place.position) character.place(new THREE.Vector3(...place.position), new THREE.Vector3(...place.look));
+    if (place.distance) {
+      view.orbit = { target: new THREE.Vector3(...place.target), distance: place.distance };
+      view.yaw = 0.95;
+      view.pitch = 0.62;
+      character.show(true);
+    } else {
+      view.orbit = null;
+      view.yaw = character.heading + Math.PI;
+      view.pitch = 0.12;
+      view.now = view.distance;
+    }
+    mark(place.name);
+    walked = 0;
+  }
+  for (const place of info.places) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = place.name;
+    button.addEventListener('click', () => {
+      goTo(place);
+      button.blur();
+    });
+    places.append(button);
+  }
+  places.hidden = !info.places.length;
+  if (info.places.length) goTo(info.places[0]);
 
   function setFirst(first) {
+    view.orbit = null;
     view.first = first;
     $('mode').textContent = first ? 'Ver personaje' : 'Primera persona';
   }
@@ -115,10 +183,17 @@ async function start() {
     if (look.zoom && !view.first) view.distance = THREE.MathUtils.clamp(view.distance * Math.exp(look.zoom * 0.001), 0.9, 4);
 
     const p = character.object.position;
+    if (view.orbit) {
+      const { orbit } = view;
+      orbit.distance = THREE.MathUtils.clamp(orbit.distance * Math.exp(look.zoom * 0.001), 5, 90);
+      view.pitch = Math.max(view.pitch, 0.08);
+    }
     back.set(Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch));
     const eye = character.height * (view.first ? 0.93 : 0.82);
     pivot.set(p.x, p.y + eye, p.z);
-    if (view.first) {
+    if (view.orbit) {
+      camera.position.copy(view.orbit.target).addScaledVector(back, view.orbit.distance);
+    } else if (view.first) {
       camera.position.copy(pivot);
       character.show(false);
     } else {
@@ -128,7 +203,7 @@ async function start() {
       for (const [x, y] of [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.1], [0, -0.1]]) {
         probeFrom.copy(pivot).addScaledVector(side, x);
         probeFrom.y += y;
-        free = Math.min(free, collider.cast(probeFrom, back, view.distance + 0.15) - 0.15);
+        free = Math.min(free, collider.cast(probeFrom, back, view.distance + 0.15) - 0.15, doors.cast(probeFrom, back) - 0.15);
       }
       free = Math.max(0.05, free);
       view.now = free < view.now ? free : THREE.MathUtils.lerp(view.now, free, 1 - Math.exp(-dt * 5));
@@ -149,19 +224,26 @@ async function start() {
   resize();
 
   const wish = new THREE.Vector3();
-  let walked = 0;
   function step(dt) {
     const move = input.move();
+    if (move.x || move.y) {
+      // Walking brings the camera back to the character, and leaves the place just visited.
+      view.orbit = null;
+      if (walked > 1.5) mark(null);
+    }
     // Screen right is (cos, -sin) of the yaw; forward is away from the camera.
     wish.set(Math.cos(view.yaw) * move.x - Math.sin(view.yaw) * move.y, 0, -Math.sin(view.yaw) * move.x - Math.cos(view.yaw) * move.y);
     character.update(dt, wish, move.run);
     character.updateLight(sunDirection, dt);
     const p = character.object.position;
+    doors.update(p, dt);
+    scene.environment = reflectionAt(p);
     sun.target.position.set(p.x, p.y + character.height / 2, p.z);
     sun.position.copy(sun.target.position).addScaledVector(sunDirection, 5);
     aim(dt);
     walked += character.speed * dt;
-    if (walked > 3) $('hint').classList.add('gone');
+    total += character.speed * dt;
+    if (total > 3) $('hint').classList.add('gone');
   }
 
   /** Draw one frame, from the walking camera or from a fixed viewpoint. */
@@ -185,7 +267,7 @@ async function start() {
   });
 
   // Handle for checks from the console: positions, fixed viewpoints, stepping without real time.
-  window.space = { character, collider, view, input, camera, renderer, scene, info, step, render, setFirst };
+  window.space = { character, collider, view, input, camera, renderer, scene, info, doors, step, render, setFirst, goTo };
   $('loading').classList.add('gone');
 }
 

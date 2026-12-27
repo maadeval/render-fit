@@ -5,11 +5,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const STEP = 0.35; // highest step the character climbs
 
 export class Collider {
-  constructor(root) {
+  constructor(root, skip = () => false) {
     const parts = [];
     root.updateMatrixWorld(true);
     root.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || skip(o)) return;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', o.geometry.attributes.position.clone());
       geometry.setIndex(o.geometry.index.clone());

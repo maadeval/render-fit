@@ -6,8 +6,9 @@ const RUN = 2.8;
 const RADIUS = 0.2;
 
 export class Character {
-  constructor(gltf, height, collider, stage) {
+  constructor(gltf, height, collider, opaque, stage) {
     this.collider = collider;
+    this.opaque = opaque; // what stops the sun: everything but glass
     this.stage = stage;
     this.height = height;
     this.object = new THREE.Group();
@@ -74,6 +75,8 @@ export class Character {
     this.object.position.copy(position);
     this.heading = Math.atan2(lookAt.x - position.x, lookAt.z - position.z);
     this.object.rotation.y = this.heading;
+    this.velocity.set(0, 0, 0);
+    this.fall = 0;
   }
 
   update(dt, wish, run) {
@@ -128,7 +131,7 @@ export class Character {
     const from = new THREE.Vector3();
     for (let i = 0; i < SUN_SAMPLES; i++) {
       from.set(p.x, p.y + 0.05 + (i / (SUN_SAMPLES - 1)) * (this.height - 0.1), p.z);
-      const seen = this.collider.cast(from, sun) === Infinity ? 1 : 0;
+      const seen = this.opaque.cast(from, sun) === Infinity ? 1 : 0;
       sunByHeight.value[i] += (seen - sunByHeight.value[i]) * (1 - Math.exp(-dt * 12));
     }
     this.object.updateMatrixWorld(true);

@@ -119,8 +119,12 @@ export function sky() {
         #include <colorspace_fragment>
       }`,
   });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(60, 48, 24), material);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(150, 48, 24), material);
   dome.renderOrder = -1;
   dome.frustumCulled = false;
+  dome.onBeforeRender = (_, __, camera) => {
+    dome.matrixWorld.setPosition(camera.position);
+    dome.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, dome.matrixWorld);
+  };
   return dome;
 }
