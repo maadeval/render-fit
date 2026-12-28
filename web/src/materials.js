@@ -23,39 +23,62 @@ const WORLD_POS = {
 };
 
 // With antialiasing, a pixel on an edge would read the lightmap outside its island: dark dots.
-const centroid = (source, name) => swap(source, `#include <${name}>`,
-  swap(chunk[name], 'varying vec2 vLightMapUv;', 'centroid varying vec2 vLightMapUv;'));
+const centroid = (source, name, varying) => swap(source, `#include <${name}>`,
+  swap(chunk[name], varying, `centroid ${varying}`));
 
-const bakedMaps = swap(
-  swap(chunk.lights_fragment_maps, 'irradiance += lightMapIrradiance;', /* glsl */ `
+// Where the baked light and the sun's share of it come from: textures, or the vertex colours of dense parts.
+const FROM_MAPS = {
+  pars: 'uv_pars', varying: 'varying vec2 vLightMapUv;',
+  define: /* glsl */ `
+      uniform sampler2D sunMap;
+      #define BAKED_LIGHT texture2D( lightMap, vLightMapUv ).rgb
+      #define BAKED_SUN texture2D( sunMap, vLightMapUv ).r`,
+};
+const FROM_VERTICES = {
+  pars: 'color_pars', varying: 'varying vec4 vColor;',
+  define: /* glsl */ `
+      #define BAKED_LIGHT ( vColor.rgb * vColor.rgb )
+      #define BAKED_SUN vColor.a`,
+};
+
+const bakedMaps = [
+  ['#ifdef USE_LIGHTMAP', '#if 1'], // vertex light has no lightMap
+  ['vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', ''],
+  ['lightMapTexel.rgb * lightMapIntensity', 'BAKED_LIGHT * bakedRange'],
+  ['irradiance += lightMapIrradiance;', /* glsl */ `
     float level = dot( lightMapIrradiance, vec3( 0.3333 ) );
     // Take the sun away where the character blocks it, and only where the bake says it arrives.
-    vec3 sun = directionalLights[ 0 ].color * texture2D( sunMap, vLightMapUv ).r;
+    vec3 sun = directionalLights[ 0 ].color * BAKED_SUN;
     lightMapIrradiance = max( lightMapIrradiance - sun * ( 1.0 - bakedShadow ), lightMapIrradiance * 0.08 );
     lightMapIrradiance *= bodyOcclusion( inverseTransformDirection( nonPerturbedNormal, viewMatrix ) );
     // The bake is per surface; lean on the normal map for the relief of the grain.
     lightMapIrradiance *= clamp( 1.0 + dot( geometryNormal - nonPerturbedNormal, directionalLights[ 0 ].direction ) * 0.9, 0.6, 1.4 );
     irradiance += lightMapIrradiance;
-    float reflectionLevel = clamp( level * 0.3, 0.05, 1.0 );`),
-  'irradiance += getIBLIrradiance( geometryNormal );', '',
-).replace('radiance += iblRadiance;', 'radiance += iblRadiance * reflectionLevel;');
+    float reflectionLevel = clamp( level * 0.3, 0.05, 1.0 );`],
+  ['irradiance += getIBLIrradiance( geometryNormal );', ''],
+  ['\tradiance += iblRadiance;', '\tradiance += iblRadiance * reflectionLevel;'],
+].reduce((source, [from, to]) => swap(source, from, to), chunk.lights_fragment_maps);
 
-export function bakedMaterial(material, { lightMap, sunMap, range, fade }) {
+/** Light a material with the bake: from its textures, or without a `lightMap` from COLOR_0. */
+export function bakedMaterial(material, { lightMap = null, sunMap = null, range, fade }) {
+  const from = lightMap ? FROM_MAPS : FROM_VERTICES;
   material.lightMap = lightMap;
-  material.lightMapIntensity = range * Math.PI; // Cycles bakes irradiance / PI
+  material.vertexColors = !lightMap;
   material.side = THREE.FrontSide;
   if (fade) material.transparent = true;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.occluders = occluders;
     shader.uniforms.sunMap = { value: sunMap };
+    shader.uniforms.bakedRange = { value: range * Math.PI }; // Cycles bakes irradiance / PI
     shader.uniforms.fade = { value: fade ?? new THREE.Vector4() };
-    shader.vertexShader = centroid(WORLD_POS.vertex(shader.vertexShader), 'uv_pars_vertex');
-    let f = centroid(shader.fragmentShader, 'uv_pars_fragment');
+    shader.vertexShader = centroid(WORLD_POS.vertex(shader.vertexShader), `${from.pars}_vertex`, from.varying);
+    let f = centroid(shader.fragmentShader, `${from.pars}_fragment`, from.varying);
+    f = swap(f, '#include <color_fragment>', ''); // COLOR_0 is light, not paint
     f = swap(f, '#include <lights_physical_pars_fragment>', /* glsl */ `#include <lights_physical_pars_fragment>
       varying vec3 vWorld;
       uniform vec4 occluders[ ${OCCLUDERS} ];
       uniform vec4 fade;
-      uniform sampler2D sunMap;
+      uniform float bakedRange;${from.define}
       float bakedShadow = 1.0;
       void RE_Direct_Baked( const in IncidentLight directLight, const in vec3 a, const in vec3 b, const in vec3 c, const in vec3 d, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
         bakedShadow = min( bakedShadow, directLight.color.r / directionalLights[ 0 ].color.r );
@@ -78,7 +101,7 @@ export function bakedMaterial(material, { lightMap, sunMap, range, fade }) {
     }
     shader.fragmentShader = f;
   };
-  material.customProgramCacheKey = () => `baked-${Boolean(fade)}`;
+  material.customProgramCacheKey = () => `baked-${lightMap ? 'maps' : 'vertices'}-${Boolean(fade)}`;
   return material;
 }
 

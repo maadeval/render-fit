@@ -7,12 +7,17 @@ const STEP = 0.35; // highest step the character climbs
 export class Collider {
   constructor(root, skip = () => false) {
     const parts = [];
+    this.point = new THREE.Vector3();
     root.updateMatrixWorld(true);
     root.traverse((o) => {
       if (!o.isMesh || skip(o)) return;
       const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', o.geometry.attributes.position.clone());
-      geometry.setIndex(o.geometry.index.clone());
+      // Packed positions are 16-bit steps, maybe interleaved: matrices need plain metres.
+      const { position } = o.geometry.attributes;
+      const points = new Float32Array(position.count * 3);
+      for (let i = 0; i < position.count; i++) this.point.fromBufferAttribute(position, i).toArray(points, i * 3);
+      geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+      geometry.setIndex(o.geometry.index?.clone() ?? Array.from({ length: position.count }, (_, i) => i));
       parts.push(geometry.applyMatrix4(o.matrixWorld));
     });
     this.bvh = new MeshBVH(mergeGeometries(parts));

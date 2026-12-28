@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { Character } from './character.js';
 import { Collider } from './collider.js';
@@ -13,23 +14,28 @@ const canvas = $('view');
 const url = (path) => `${import.meta.env.BASE_URL}${path}`;
 
 async function load(manager) {
-  const gltf = new GLTFLoader(manager);
+  const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
   const get = async (path) => {
     const r = await fetch(url(path));
     if (!r.ok) throw new Error(`${path}: ${r.status}`);
     return r;
   };
-  const info = await (await get('space/space.json')).json();
+  const spaces = await (await get('spaces/index.json')).json();
+  const asked = new URLSearchParams(location.search).get('space');
+  const current = asked === null ? spaces[0] : spaces.find((s) => s.name === asked);
+  if (!current) throw new Error(`Unknown space: ${asked}`);
+  const dir = `spaces/${current.name}`;
+  const info = await (await get(`${dir}/space.json`)).json();
   const [room, solid, body, light, sunlight, lines, ...probes] = await Promise.all([
-    gltf.loadAsync(url('space/scene.glb')),
-    gltf.loadAsync(url('space/collision.glb')),
+    gltf.loadAsync(url(`${dir}/scene.glb`)),
+    gltf.loadAsync(url(`${dir}/collision.glb`)),
     gltf.loadAsync(url('character/walker.glb')),
-    new THREE.TextureLoader(manager).loadAsync(url('space/lightmap.webp')),
-    new THREE.TextureLoader(manager).loadAsync(url('space/sunlight.webp')),
-    info.drawing && get('space/drawing.bin').then((r) => r.arrayBuffer()),
-    ...info.probes.map((_, i) => new HDRLoader(manager).loadAsync(url(`space/probe-${i}.hdr`))),
+    new THREE.TextureLoader(manager).loadAsync(url(`${dir}/lightmap.webp`)),
+    new THREE.TextureLoader(manager).loadAsync(url(`${dir}/sunlight.webp`)),
+    info.drawing && get(`${dir}/drawing.bin`).then((r) => r.arrayBuffer()),
+    ...info.probes.map((_, i) => new HDRLoader(manager).loadAsync(url(`${dir}/probe-${i}.hdr`))),
   ]);
-  return { info, room, solid, body, light, sunlight, lines, probes };
+  return { spaces, current, info, room, solid, body, light, sunlight, lines, probes };
 }
 
 async function start() {
@@ -42,7 +48,7 @@ async function start() {
   const manager = new THREE.LoadingManager();
   const progress = $('loading').querySelector('progress');
   manager.onProgress = (_, done, total) => { progress.value = done / total; };
-  const { info, room, solid, body, light, sunlight, lines, probes } = await load(manager);
+  const { spaces, current, info, room, solid, body, light, sunlight, lines, probes } = await load(manager);
   if (info.title) document.title = info.title;
 
   const scene = new THREE.Scene();
@@ -86,26 +92,29 @@ async function start() {
     // A material with several parts makes one mesh each, under a group with the part's name.
     const name = o.parent === room.scene ? o.name : o.parent.name || o.name;
     const m = o.material = o.material.clone();
-    const zone = /^space-(\d+)$/.exec(name);
+    const zone = /^(?:space|detail)-(\d+)$/.exec(name);
     m.envMap = zone ? reflections[zone[1]].texture : reflectionAt(box.setFromObject(o).getCenter(middle));
+    m.vertexColors = false; // the loader would paint with COLOR_0, which holds light
     for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = anisotropy;
     if (name === 'drawing') {
       o.material = new THREE.MeshBasicMaterial({ color: m.color });
-      o.position.y += 0.003;
+      o.position.y += 0.003 / o.parent.scale.y; // packing may scale the node
       return;
     }
-    if (!o.geometry.attributes.uv1 || m.transparent) {
+    const dense = /^detail-\d+$/.test(name); // light per vertex instead of in the lightmap
+    if (/-glass$/.test(name)) {
       m.envMapIntensity = 1.6;
       m.depthWrite = false;
       return;
     }
+    if (m.transparent) m.depthWrite = false; // the folds of a curtain add up instead of hiding each other
     o.receiveShadow = true;
     if (m.name === 'stage') {
       // Drawings and floors lie right on the ground: keep it behind them at any distance.
       Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 });
       m.envMap = reflections[0].texture;
     }
-    bakedMaterial(m, { lightMap: light, sunMap: sunlight, range: info.lightmapRange, fade: m.name === 'stage' ? fade : null });
+    bakedMaterial(m, { ...(!dense && { lightMap: light, sunMap: sunlight }), range: info.lightmapRange, fade: m.name === 'stage' ? fade : null });
   });
   scene.add(room.scene);
 
@@ -127,7 +136,11 @@ async function start() {
   let total = 0;
   const places = $('places');
   function mark(name) {
-    for (const b of places.children) b.setAttribute('aria-pressed', b.textContent === name);
+    for (const b of places.children) {
+      const pressed = b.textContent === name;
+      b.setAttribute('aria-pressed', pressed);
+      if (pressed) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
   }
 
   /** Jump to a place: a spot to stand on and, with a distance, a point to look at from above. */
@@ -159,6 +172,19 @@ async function start() {
   }
   places.hidden = !info.places.length;
   if (info.places.length) goTo(info.places[0]);
+
+  // The other spaces, as plain links: each one is a page of its own.
+  if (spaces.length > 1) {
+    $('spaces').hidden = false;
+    $('spaces').querySelector('summary').textContent = current.title;
+    $('spaces').querySelector('nav').append(...spaces.filter((s) => s !== current).map((s) => {
+      const link = document.createElement('a');
+      link.href = `?space=${encodeURIComponent(s.name)}`;
+      link.textContent = s.title;
+      return link;
+    }));
+    canvas.addEventListener('pointerdown', () => { $('spaces').open = false; });
+  }
 
   function setFirst(first) {
     view.orbit = null;
