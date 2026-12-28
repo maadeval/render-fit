@@ -1,5 +1,7 @@
-"""Derive a tileable normal map from every colour texture (SketchUp files only carry colour).
+"""Prepare every colour texture for the page: its size, and a tileable normal map (SketchUp files only carry colour).
 
+While all of them fit in MEMORY they keep their size. Past that, each one gets the pixels its surface can show:
+<name>-web.png or .jpg replaces the original, and only large surfaces keep a normal map.
 Usage: texture_maps.py work/<space>
 """
 import json
@@ -8,6 +10,10 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+MEMORY = 700e6  # bytes on the graphics card, mipmaps included
+LARGE = 1.0  # square metres from which relief is worth a second texture
+Image.MAX_IMAGE_PIXELS = None  # architects paste whole plans as textures
 
 
 def blur(a, r):
@@ -18,13 +24,49 @@ def blur(a, r):
     return a
 
 
+def fit(size, side):
+    scale = min(1, side / max(size))
+    return max(1, round(size[0] * scale)), max(1, round(size[1] * scale))
+
+
+def choose(textures):
+    """Longest side of each texture, or None when they all fit as they are."""
+    def cost(sides, relief):
+        return sum(np.prod(fit(t["pixels"], s)) * 4 * 4 / 3 * (2 if r else 1) for t, s, r in zip(textures, sides, relief))
+
+    full = [2048] * len(textures)
+    if cost(full, [True] * len(textures)) <= MEMORY:
+        return None
+    relief = [t["area"] > LARGE for t in textures]
+    density = 2000  # pixels per metre
+    while True:
+        # One repeat of the texture spans `repeat` metres. A plan or picture used once may take more than a tile.
+        sides = [int(np.clip(t["repeat"] * density, 32, 4096 if t["repeat"] > 5 else 2048)) for t in textures]
+        if cost(sides, relief) <= MEMORY or density < 50:
+            print(f"[textures] {len(textures)} reduced to {density:.0f} px per metre, {cost(sides, relief) / 1e6:.0f} MB on the graphics card")
+            return sides
+        density *= 0.8
+
+
 def main(folder):
     folder = Path(folder)
-    for material in json.loads((folder / "scene.json").read_text())["materials"]:
-        if not material["texture"]:
+    for old in [*folder.glob("textures/*-normal.png"), *folder.glob("textures/*-web.*")]:
+        old.unlink()
+    textures = [m for m in json.loads((folder / "scene.json").read_text())["materials"] if m["texture"]]
+    for t in textures:
+        t["path"] = folder / t["texture"]["file"]
+        with Image.open(t["path"]) as image:
+            t["pixels"] = image.size
+    sides = choose(textures)
+    for i, t in enumerate(textures):
+        path, image = t["path"], Image.open(t["path"])
+        if sides and max(image.size) > sides[i]:
+            clear = image.mode in ("RGBA", "LA") or "transparency" in image.info
+            image = image.convert("RGBA" if clear else "RGB").resize(fit(image.size, sides[i]), Image.LANCZOS)
+            image.save(path.with_name(f"{path.stem}-web{'.png' if clear else '.jpg'}"), quality=93)
+        if sides and t["area"] <= LARGE:
             continue
-        path = folder / material["texture"]["file"]
-        image = Image.open(path).convert("RGB")
+        image = image.convert("RGB")
         image.thumbnail((2048, 2048))
         height = np.asarray(image.convert("L"), float) / 255
         # Keep grain and joints, drop the slow colour changes between boards.
@@ -33,9 +75,8 @@ def main(folder):
         dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * 4
         n = np.dstack([-dx, dy, np.ones_like(dx)])
         n /= np.linalg.norm(n, axis=2, keepdims=True)
-        out = path.with_name(path.stem + "-normal.png")
-        Image.fromarray(((n * 0.5 + 0.5) * 255).round().astype("uint8")).save(out)
-        print(out.name, image.size)
+        Image.fromarray(((n * 0.5 + 0.5) * 255).round().astype("uint8")).save(path.with_name(path.stem + "-normal.png"))
+    print(f"[textures] {len(textures)} ready")
 
 
 if __name__ == "__main__":
