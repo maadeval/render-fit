@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "draft": ".venv/bin/python -I scripts/draft_space.py",
     "space": "scripts/build_space.sh",
     "dev": "vite web",
     "build": "vite build web",

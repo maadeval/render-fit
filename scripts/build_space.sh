@@ -65,6 +65,7 @@ recover
 rm -rf "$out"
 mkdir -p "$out"
 "$python" -I scripts/skp_export.py "$source" "$work"
+"$python" -I scripts/check_space.py "$config" "$work"  # a config that cannot work stops here, not after the bake
 "$python" -I scripts/texture_maps.py "$work"
 log=$work/blender.log
 if ! "$blender" -b --factory-startup --python-exit-code 1 -P blender/build.py -- "$config" "$work" "$out" "${@:2}" > "$log" 2>&1; then

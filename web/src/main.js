@@ -306,7 +306,7 @@ async function start() {
 
 start().catch((error) => {
   if (error instanceof NoSpaces) {
-    $('loading').innerHTML = '<b>Todavía no hay espacios.</b><span>Para publicar uno: <code>npm run space -- spaces/nombre.json</code></span>';
+    $('loading').innerHTML = '<b>Todavía no hay espacios.</b><span>Para publicar uno: <code>npm run draft -- input/archivo.skp</code> y después <code>npm run space -- spaces/archivo.json</code></span>';
     return;
   }
   console.error(error);

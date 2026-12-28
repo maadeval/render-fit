@@ -66,7 +66,8 @@ def find_doors(solid, names):
                     door = parts_of.setdefault("/".join(parts[:i + 1]), {"all": [], "leaf": [], "handle": []})
                     door["all"].append(index)
                     for role in ("leaf", "handle"):
-                        if any(fnmatch.fnmatchcase(p, rule[role] + "@*") for p in parts[i + 1:]):
+                        wanted = [rule[role]] if isinstance(rule[role], str) else rule[role]
+                        if any(fnmatch.fnmatchcase(p, w + "@*") for p in parts[i + 1:] for w in wanted):
                             door[role].append(index)
     result, hinges = np.full(len(solid["object"]), -1), []
     for path, door in parts_of.items():

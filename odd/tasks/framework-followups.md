@@ -15,12 +15,15 @@ What the heavy test left to fix in the framework itself, for any model. The tria
 
 ## Tasks
 
-- [x] **T1** (S1, S2, S3, S5) Budgets and publishing: `scripts/texture_maps.py`, `scripts/simplify.mjs`, `scripts/pack_web.mjs`, `scripts/build_space.sh`. Route: gentle-ai-worker, with T2. Commit:
-- [x] **T2** (S4, S6) Page: `web/src/`, `web/index.html`. Route: gentle-ai-worker, with T1. Commit:
-- [ ] **T3** (S7, S8) `scripts/draft_space.py`, `scripts/check_space.py`. Route: gentle-ai-worker. Commit:
+- [x] **T1** (S1, S2, S3, S5) Budgets and publishing: `scripts/texture_maps.py`, `scripts/simplify.mjs`, `scripts/pack_web.mjs`, `scripts/build_space.sh`. Route: gentle-ai-worker, with T2. Commit: `c46025e`
+- [x] **T2** (S4, S6) Page: `web/src/`, `web/index.html`. Route: gentle-ai-worker, with T1. Commit: `363c708`
+- [x] **T3** (S7, S8) `scripts/draft_space.py`, `scripts/check_space.py`. Route: inline, after the workers stalled. Commit:
 - [ ] **T4** Wire the check and the commands, build a drafted config end to end, README, delete the trial spaces. Route: inline. Commit:
 
 ## Log
 
 - **L1** Request, verbatim: "implementa todo lo que tenga que ver con el framework, no con el modelo que hiciste en si, esos modelos ya lo podes borrar, eran para probar cosas". Then: "segui".
 - **L2** S1-S3 come from the findings of the two native reviews recorded in `heavy-models.md`; S7 and S8 from the plan proposed after the first two models, which was waiting for the heavy test.
+- **L3** The drafts of the three trial models build without edits. Walking them in headless Chrome: no falls, 9 of 9 and 11 of 11 doors both ways (the third model has none), no console errors. The first round found four faults, fixed: a leaf made of several parts moved only one (`leaf` now takes a list), the front could be a blank wall, small rooms were seen against a wardrobe, the aerial was too far.
+- **L4** Left as printed doubts, because the geometry does not say: names of most rooms, where north is, doors without a handle, fronts with no clear side. A drafted start may be inside a room with no way out; the buttons lead to the rest.
+- **L5** Commit slices: T3 is one commit of about 900 lines, past the 400 of a slice, because the draft and the check share their helpers. The delivery shape is chosen when publishing.

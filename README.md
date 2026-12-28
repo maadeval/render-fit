@@ -22,16 +22,14 @@ Blender is expected at `/Applications/Blender.app`. Set `BLENDER=/path/to/blende
 ## Use
 
 ```bash
-npm run space -- spaces/mediterraneo.json            # full quality, about 5 minutes on an M4 Pro
-npm run space -- spaces/mediterraneo.json --preview  # quick and rough, to adjust the config
-npm run space -- spaces/equipamiento.json         # loose furniture on open ground, about 3 minutes
-npm run dev                                        # open the URL it prints
-npm run build                                      # static site in web/dist
+npm run draft -- input/house.skp                  # writes spaces/house.json and prints what to look at
+npm run space -- spaces/house.json --preview      # quick and rough, to adjust the config
+npm run space -- spaces/house.json                # full quality
+npm run dev                                       # open the URL it prints
+npm run build                                     # static site in web/dist
 ```
 
-Configs in `spaces/`: `mediterraneo.json` shows everything in `input/escritorio.skp`; `escritorio.json` only its office; `equipamiento.json` shows `input/equipamiento.skp`, loose furniture on open ground with no walls or doors; `matcha.json` shows `input/matcha.skp`, a house of 308 MB taken apart by storeys.
-
-`.skp` files go in `input/`, which git ignores. The generated spaces are committed, so the page runs without rebuilding. The page opens the first of `web/public/spaces/index.json`; `?space=<name>` or the selector opens another.
+`.skp` files go in `input/`, which git ignores. Generated spaces are meant to be committed, so that the page runs without rebuilding. The page opens the first of `web/public/spaces/index.json`; `?space=<name>` or the selector opens another.
 
 | Control | Keyboard and mouse | Touch |
 | --- | --- | --- |
@@ -46,9 +44,23 @@ Doors open when the character comes near.
 
 ## Add a space
 
-1. List what the file contains: `.venv/bin/python -I scripts/inspect_skp.py input/<file>.skp`
-2. Copy the closest of `spaces/*.json` and edit it. Coordinates are SketchUp's, in metres, Z up.
-3. Run `npm run space` with the new file. It is published in `web/public/spaces/<config name>`, next to the others.
+1. `npm run draft -- input/<file>.skp [name]` writes `spaces/<name>.json`, by default with the name of the file. It builds as it is. It never overwrites a config unless given `--force`.
+2. Read the lines that start with `look at`: they are what the geometry does not say.
+3. Build with `--preview`, open the page, edit the config and repeat. Coordinates are SketchUp's, in metres, Z up. `.venv/bin/python -I scripts/inspect_skp.py input/<file>.skp` lists what the file contains.
+4. Build without `--preview`. The space is published in `web/public/spaces/<name>`, next to the others.
+
+What the draft works out, and what to review:
+
+| Drafted | From | Review |
+| --- | --- | --- |
+| `bounds` | Whatever stands up; small things far from the rest are left out | That nothing is missing |
+| `places` | One per closed room of 3 m² or more on each floor, one in front of each loose piece, at most 12 | Names, which are guessed from the objects in the room or just numbered, and framing |
+| `doors` | A thin upright panel with a handle, in a part the size of a door | Doors drawn without a handle stay closed |
+| `lamps` | One in the middle of each room with a ceiling | Position and power |
+| `sun` | The most open side | Azimuth: the model does not say where north is |
+| `materials` | Words in their names, in Spanish, English or Portuguese | Glass, metals and anything that looks wrong |
+
+Before baking, `npm run space` checks the config against the geometry and stops if the spawn or a place is inside something solid, has no floor or is out of reach.
 
 | Field | Meaning |
 | --- | --- |
@@ -58,7 +70,7 @@ Doors open when the character comes near.
 | `spawn` | Where the character starts and looks. Must be in open air: visible faces are found from here |
 | `stage` | Floor disc around the space. The character stays within 0.6 of `radius` from `center`, so `radius` must reach the farthest place with room to spare. `baked_radius` is how much of the disc is baked; beyond it the rim light repeats |
 | `places` | Buttons to jump to: `position` and `look` to stand there, `target` and `distance` to see it from above. The page opens on the first one |
-| `doors` | SketchUp names of a `door`, its moving `leaf` and its `handle`. The hinge goes on the side away from the handle |
+| `doors` | SketchUp names of a `door`, its moving `leaf` (one name, or a list of the parts that make it) and its `handle`. The hinge goes on the side away from the handle |
 | `lamps` | Extra warm lights for rooms the sun does not reach: `position`, `power`, `color` |
 | `character_height` | Metres |
 | `sun`, `sky` | Direction in degrees, strength and linear colours |
@@ -78,8 +90,9 @@ Nothing to configure: each step has a budget, and a model under it comes out exa
 | 400 triangles per m², or parts made mostly of strips under 3 cm or of soft bends (`DENSE`, `STRIP`), in models over the first budget | The part gets its light per vertex instead of from the lightmap |
 | 0.3 m between vertices, 25 cm² per triangle (`REACH`, `PATCH` in `blender/build.py`), only in those parts | Triangles are split; smaller values sharpen shadows and make the file larger |
 | 700 MB of textures on the graphics card (`MEMORY` in `scripts/texture_maps.py`) | Textures are reduced to the same pixels per metre |
+| 30 MB for `scene.glb` (`BUDGET` in `scripts/pack_web.mjs`) | Normals and texture coordinates get fewer bits, then textures shrink down to 1000 px per metre; if it still does not fit, the build ends with a warning |
 
-`matcha`, a 308 MB file with 6.9 million placed triangles, takes about 12 minutes at full quality on an M4 Pro, 8 GB of memory, and publishes 59 MB.
+For reference, on an M4 Pro at full quality: a small flat takes 5 minutes and publishes 4 MB; a 308 MB file with 6.9 million placed triangles takes 12 minutes, 8 GB of memory, and its `scene.glb` stays at about 40 MB, over the budget.
 
 ## Check
 
