@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const STEP = 0.35; // highest step the character climbs
+const STEP = 0.35; // highest step the character climbs, up or down
+const GAP = 0.4; // metres of missing floor the character steps over: its own width
+const DOWN = new THREE.Vector3(0, -1, 0);
 
 export class Collider {
   constructor(root, skip = () => false) {
@@ -35,11 +37,32 @@ export class Collider {
     return hit ? hit.distance : Infinity;
   }
 
-  ground(position) {
-    const from = this.onSegment.copy(position);
-    from.y += STEP;
-    const distance = this.cast(from, new THREE.Vector3(0, -1, 0));
+  /** Height of the first floor under a spot, or null. */
+  ground(x, y, z) {
+    const from = this.onSegment.set(x, y + STEP, z);
+    const distance = this.cast(from, DOWN);
     return distance === Infinity ? null : from.y - distance;
+  }
+
+  /**
+   * Height to stand at on x, z coming from a floor at `y`, or null where the drop is too high to climb back.
+   * `open` is the height of the open ground, for where the model has no floor.
+   */
+  footing(x, y, z, open) {
+    const near = (dx, dz) => {
+      const floor = this.ground(x + dx, y, z + dz) ?? open;
+      return Math.abs(floor - y) < STEP ? floor : null;
+    };
+    const floor = near(0, 0);
+    if (floor !== null) return floor;
+    // A seam between two floors: there is one on each side, closer together than the character is wide.
+    for (let turn = 0; turn < 4; turn++) {
+      const cos = Math.cos((turn * Math.PI) / 4), sin = Math.sin((turn * Math.PI) / 4);
+      for (let a = 0.05; a < GAP; a += 0.05) {
+        if (near(cos * a, sin * a) !== null && near(cos * (a - GAP), sin * (a - GAP)) !== null) return y;
+      }
+    }
+    return null;
   }
 
   /** Push an upright capsule out of the walls, sideways only. Moves `position` (the feet). */

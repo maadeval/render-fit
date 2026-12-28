@@ -4,6 +4,8 @@ import { characterMaterial, feet, occluders, sunByHeight, SUN_SAMPLES } from './
 const WALK = 1.25;
 const RUN = 2.8;
 const RADIUS = 0.2;
+const TURNS = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.5, -1.5]; // radians off the way wished, to slide along an edge
+const AWAY = [2, -2, 2.6, -2.6, Math.PI]; // and back from it
 
 export class Character {
   constructor(gltf, height, collider, opaque, stage) {
@@ -77,6 +79,48 @@ export class Character {
     this.object.rotation.y = this.heading;
     this.velocity.set(0, 0, 0);
     this.fall = 0;
+    this.floor = this.collider.ground(position.x, position.y, position.z) ?? this.stage.center[1];
+  }
+
+  /** Move by x, z, out of the walls and within the stage: the floor found there, or null where it must not go. */
+  shift(x, z) {
+    const p = this.object.position;
+    const { center, radius } = this.stage;
+    p.x += x;
+    p.z += z;
+    this.collider.separate(p, RADIUS, this.height);
+    const off = Math.hypot(p.x - center[0], p.z - center[2]);
+    const limit = radius * 0.6;
+    if (off > limit) {
+      p.x = center[0] + ((p.x - center[0]) * limit) / off;
+      p.z = center[2] + ((p.z - center[2]) * limit) / off;
+    }
+    return this.collider.footing(p.x, this.floor, p.z, center[1]);
+  }
+
+  /** Walk one short stretch, turning along the edge of a drop too high to climb back. */
+  advance(x, z) {
+    const p = this.object.position;
+    const { x: fromX, z: fromZ } = p;
+    const attempt = (turn, share) => {
+      p.x = fromX;
+      p.z = fromZ;
+      const cos = Math.cos(turn) * share, sin = Math.sin(turn) * share;
+      return this.shift(x * cos - z * sin, z * cos + x * sin);
+    };
+    for (const turn of TURNS) {
+      const floor = attempt(turn, Math.cos(turn));
+      if (floor === null) continue;
+      this.floor = floor;
+      return;
+    }
+    // On the rounded edge of a sofa the body may be pushed towards the drop whichever way it goes: let it down.
+    const trapped = AWAY.every((turn) => attempt(turn, 1) === null);
+    p.x = fromX;
+    p.z = fromZ;
+    if (!trapped) return;
+    this.shift(x, z);
+    this.floor = this.collider.ground(p.x, this.floor, p.z) ?? this.stage.center[1];
   }
 
   update(dt, wish, run) {
@@ -86,25 +130,15 @@ export class Character {
     const before = p.clone();
     const move = this.velocity.length() * dt;
     const steps = Math.max(1, Math.ceil(move / (RADIUS * 0.5)));
-    for (let i = 0; i < steps; i++) {
-      p.addScaledVector(this.velocity, dt / steps);
-      this.collider.separate(p, RADIUS, this.height);
-    }
-    const { center, radius } = this.stage;
-    const off = Math.hypot(p.x - center[0], p.z - center[2]);
-    const limit = radius * 0.6;
-    if (off > limit) {
-      p.x = center[0] + ((p.x - center[0]) * limit) / off;
-      p.z = center[2] + ((p.z - center[2]) * limit) / off;
-    }
+    for (let i = 0; i < steps; i++) this.advance((this.velocity.x * dt) / steps, (this.velocity.z * dt) / steps);
 
-    const ground = this.collider.ground(p) ?? center[1];
-    if (ground < p.y - 0.3) {
+    // Small steps are smoothed, the rest falls.
+    if (this.floor < p.y - 0.4) {
       this.fall += 9.8 * dt;
-      p.y = Math.max(ground, p.y - this.fall * dt);
+      p.y = Math.max(this.floor, p.y - this.fall * dt);
     } else {
       this.fall = 0;
-      p.y += (ground - p.y) * (1 - Math.exp(-dt * 18));
+      p.y += (this.floor - p.y) * (1 - Math.exp(-dt * 18));
     }
 
     if (wish.lengthSq() > 0.01) {

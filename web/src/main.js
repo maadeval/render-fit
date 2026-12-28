@@ -13,6 +13,8 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('view');
 const url = (path) => `${import.meta.env.BASE_URL}${path}`;
 
+class NoSpaces extends Error {}
+
 async function load(manager) {
   const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
   const get = async (path) => {
@@ -20,7 +22,12 @@ async function load(manager) {
     if (!r.ok) throw new Error(`${path}: ${r.status}`);
     return r;
   };
-  const spaces = await (await get('spaces/index.json')).json();
+  const list = await fetch(url('spaces/index.json'));
+  // Without the file, the server of Vite answers with the page itself.
+  const missing = list.status === 404 || list.headers.get('content-type')?.includes('html');
+  if (!missing && !list.ok) throw new Error(`spaces/index.json: ${list.status}`);
+  const spaces = missing ? [] : await list.json();
+  if (!spaces.length) throw new NoSpaces('spaces/index.json has no spaces');
   const asked = new URLSearchParams(location.search).get('space');
   const current = asked === null ? spaces[0] : spaces.find((s) => s.name === asked);
   if (!current) throw new Error(`Unknown space: ${asked}`);
@@ -298,6 +305,10 @@ async function start() {
 }
 
 start().catch((error) => {
+  if (error instanceof NoSpaces) {
+    $('loading').innerHTML = '<b>Todavía no hay espacios.</b><span>Para publicar uno: <code>npm run space -- spaces/nombre.json</code></span>';
+    return;
+  }
   console.error(error);
   $('loading').innerHTML = '<b>No se pudo cargar el recorrido.</b><span>Recargá la página para intentar de nuevo.</span>';
 });
