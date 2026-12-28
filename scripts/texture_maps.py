@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 MEMORY = 700e6  # bytes on the graphics card, mipmaps included
+RELIEF = 2048  # pixels, longest side of a normal map
 LARGE = 1.0  # square metres from which relief is worth a second texture
 Image.MAX_IMAGE_PIXELS = None  # architects paste whole plans as textures
 
@@ -32,9 +33,11 @@ def fit(size, side):
 def choose(textures):
     """Longest side of each texture, or None when they all fit as they are."""
     def cost(sides, relief):
-        return sum(np.prod(fit(t["pixels"], s)) * 4 * 4 / 3 * (2 if r else 1) for t, s, r in zip(textures, sides, relief))
+        """Four bytes a pixel and a third more for mipmaps, at the sizes main() writes."""
+        return sum((np.prod(fit(t["pixels"], s)) + r * np.prod(fit(t["pixels"], min(s, RELIEF)))) * 4 * 4 / 3
+                   for t, s, r in zip(textures, sides, relief))
 
-    full = [2048] * len(textures)
+    full = [max(t["pixels"]) for t in textures]  # kept as they are, whatever their size
     if cost(full, [True] * len(textures)) <= MEMORY:
         return None
     relief = [t["area"] > LARGE for t in textures]
@@ -69,7 +72,7 @@ def main(folder):
         if sides and t["area"] <= LARGE:
             continue
         image = image.convert("RGB")
-        image.thumbnail((2048, 2048))
+        image.thumbnail((RELIEF, RELIEF))
         height = np.asarray(image.convert("L"), float) / 255
         # Keep grain and joints, drop the slow colour changes between boards.
         height = blur(height, 1) - blur(height, 12)

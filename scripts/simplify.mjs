@@ -11,6 +11,8 @@ await MeshoptSimplifier.ready;
 
 const STEPS = [0.0003, 0.0005, 0.001, 0.0015, 0.002, 0.003, 0.004, 0.006, 0.008, 0.012];
 const SMALL = 0.06; // error allowed, as a share of the component's size: small things keep their shape
+// Only for models still over the budget after STEPS: [error, share]. Shapes suffer, but the page has to carry them.
+const LAST = [[0.018, 0.08], [0.027, 0.11], [0.04, 0.15], [0.06, 0.2], [0.09, 0.27]];
 
 for (const part of parts) {
   part.positions = new Float32Array(bytes, part.position, part.vertices * 3);
@@ -24,14 +26,15 @@ for (const part of parts) {
 const placed = () => parts.reduce((sum, p) => sum + (p.current.length / 3) * p.copies, 0);
 const before = placed();
 let error = 0;
-for (const step of STEPS) {
+for (const [step, share] of [...STEPS.map((s) => [s, SMALL]), ...LAST]) {
   if (placed() <= budget) break;
   error = step;
   for (const part of parts) {
-    const allowed = Math.min(step, part.size * SMALL) / part.scale;
+    const allowed = Math.min(step, part.size * share) / part.scale;
     // Only the shape counts: skp_export.py lays the texture again on what is left.
-    [part.current] = MeshoptSimplifier.simplifyWithAttributes(part.current, part.positions, 3, new Float32Array(part.vertices), 1,
+    const [left] = MeshoptSimplifier.simplifyWithAttributes(part.current, part.positions, 3, new Float32Array(part.vertices), 1,
       [0], part.locked, 0, allowed, ['ErrorAbsolute', 'Prune']);
+    if (left.length || share === SMALL) part.current = left; // a large error must not make things vanish
   }
 }
 const start = [];
@@ -45,4 +48,4 @@ parts.forEach((part, i) => all.set(part.current, start[i][0] * 3));
 writeFileSync(`${folder}/reduced.bin`, all);
 writeFileSync(`${folder}/reduced.json`, JSON.stringify({ error, parts: start }));
 console.log(`[simplify] ${before} to ${placed()} triangles placed, error up to ${error * 1000} mm`);
-if (placed() > budget) console.log(`[simplify] still over the budget of ${budget}`);
+if (placed() > budget) console.log(`[simplify] still ${placed() - budget} triangles over the budget`);

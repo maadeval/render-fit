@@ -4,13 +4,21 @@ import { statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Logger, NodeIO, PropertyType, Texture } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { dedup, prune, quantize, reorder, textureCompress, weldPrimitive } from '@gltf-transform/functions';
+import { compressTexture, dedup, prune, quantize, reorder, textureCompress, weldPrimitive } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
 const PRECISION = 0.0005; // metres a vertex may move along each axis
 const COLLISION_ERROR = 0.02; // metres the dense parts may move where they are only walked into
 const STEPS = 32767;
+const BUDGET = 30e6; // bytes of scene.glb to download: about 5 s at 50 Mbit/s
+// Pixels per metre the textures go down to, in turn, while the file is over BUDGET. At 1000 a texture still fills
+// a 1080p screen pixel by pixel from one metre away, so the last step is as far as it goes without looking blurred.
+const DENSITIES = [2000, 1600, 1250, 1000];
+const TILE = 4096; // steps in one repeat of a texture its coordinates are rounded to, over BUDGET
+const WEBP = { encoder: sharp, targetFormat: 'webp', quality: 88 };
+const FROM = /png|jpeg/; // what is WebP already stays: never lose quality twice
+const SMALLEST = 32; // pixels, longest side: less than this is just a colour
 
 const dir = process.argv[2];
 if (!dir) {
@@ -79,14 +87,85 @@ async function compress(doc) {
     .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
 }
 
+/** Metres one repeat of each texture spans, over all the surfaces that show it. */
+function repeats(doc) {
+  const cover = new Map();
+  for (const node of nodesOf(doc)) {
+    const scale = Math.max(...node.getWorldScale().map(Math.abs));
+    for (const p of node.getMesh().listPrimitives()) {
+      const material = p.getMaterial();
+      const shown = [material?.getBaseColorTexture(), material?.getNormalTexture()].filter(Boolean);
+      const [position, uv] = [p.getAttribute('POSITION'), p.getAttribute('TEXCOORD_0')];
+      if (!shown.length || !uv) continue;
+      let area = 0, tiles = 0;
+      for (let i = 0; i < vertices(p).getCount(); i += 3) {
+        const corner = [0, 1, 2].map((k) => (p.getIndices() ? p.getIndices().getScalar(i + k) : i + k));
+        const [a, b, c] = corner.map((v) => position.getElement(v, []));
+        const [u, v, w] = b.map((n, k) => n - a[k]), [x, y, z] = c.map((n, k) => n - a[k]);
+        area += Math.hypot(v * z - w * y, w * x - u * z, u * y - v * x) * scale * scale;
+        const [d, e, f] = corner.map((n) => uv.getElement(n, []));
+        tiles += Math.abs((e[0] - d[0]) * (f[1] - d[1]) - (e[1] - d[1]) * (f[0] - d[0]));
+      }
+      for (const texture of shown) {
+        const sum = cover.get(texture) ?? [0, 0];
+        cover.set(texture, [sum[0] + area, sum[1] + tiles]);
+      }
+    }
+  }
+  return new Map([...cover].map(([texture, [area, tiles]]) => [texture, Math.sqrt(area / Math.max(tiles, 1e-9))]));
+}
+
+const weigh = (doc) => doc.getRoot().listTextures().reduce((sum, t) => sum + t.getImage().byteLength, 0);
+
+/** Fewer bits for normals and texture coordinates: far less than a pixel of difference, and a fifth of a heavy file. */
+function coarsen(doc) {
+  const done = new Set();
+  for (const p of primitivesOf(doc)) {
+    const uv = p.getAttribute('TEXCOORD_0');
+    if (!uv || done.has(uv) || uv.getComponentSize() < 4) continue;
+    uv.setArray(uv.getArray().map((v) => Math.round(v * TILE) / TILE));
+    done.add(uv);
+  }
+  doc.createExtension(EXTMeshoptCompression).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
+}
+
+/** Until the file of a compressed scene fits in BUDGET: coarser geometry, then smaller textures, always from their `originals`. */
+async function slim(doc, originals) {
+  if ((await io.writeBinary(doc)).byteLength <= BUDGET) return;
+  coarsen(doc);
+  const full = (await io.writeBinary(doc)).byteLength;
+  console.log(`[pack] over ${BUDGET / 1e6} MB: coarser normals and texture coordinates, ${(full / 1e6).toFixed(2)} MB`);
+  if (full <= BUDGET) return;
+  const rest = full - weigh(doc);
+  const spans = repeats(doc);
+  for (const density of DENSITIES) {
+    let smaller = 0;
+    await Promise.all([...spans].map(async ([texture, span]) => {
+      const side = Math.max(SMALLEST, Math.round(span * density));
+      if (!originals.has(texture) || Math.max(...texture.getSize()) <= side) return;
+      const { image, type } = originals.get(texture);
+      await compressTexture(texture.setImage(image).setMimeType(type), { ...WEBP, resize: [side, side] });
+      smaller++;
+    }));
+    if (!smaller) continue;
+    const size = rest + weigh(doc);
+    console.log(`[pack] over ${BUDGET / 1e6} MB: ${smaller} textures reduced to ${density} px per metre, ${(size / 1e6).toFixed(2)} MB`);
+    if (size <= BUDGET) return;
+  }
+  console.log(`[pack] warning: scene.glb does not fit in ${BUDGET / 1e6} MB, and smaller textures would look blurred`);
+}
+
 const scene = await io.read(join(dir, 'scene.glb'));
-await scene.transform(textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 88, formats: /png|jpeg/ })); // never lose quality twice
+const originals = new Map(scene.getRoot().listTextures().filter((t) => FROM.test(t.getMimeType()))
+  .map((t) => [t, { image: t.getImage(), type: t.getMimeType() }]));
+await scene.transform(textureCompress({ ...WEBP, formats: FROM }));
 for (const p of primitivesOf(scene)) {
   const material = p.getMaterial();
   const textured = material && (material.listExtensions().length || scene.getGraph().listChildren(material).some((c) => c instanceof Texture));
   if (!textured) p.setAttribute('TEXCOORD_0', null);
 }
 await compress(scene);
+await slim(scene, originals);
 
 const collision = await io.read(join(dir, 'collision.glb'));
 const before = triangles(collision);
@@ -116,5 +195,7 @@ files.forEach(([name, doc], i) => {
   const path = join(dir, name);
   writeFileSync(path, packed[i]);
   const was = doc === collision ? `${before} -> ` : '';
-  console.log(`[pack] ${name} ${(statSync(path).size / 1e6).toFixed(2)} MB ${was}${triangles(doc)} triangles ${primitivesOf(doc).length} primitives`);
+  const { size } = statSync(path), textures = weigh(doc);
+  const parts = textures ? ` (textures ${(textures / 1e6).toFixed(2)}, geometry ${((size - textures) / 1e6).toFixed(2)})` : '';
+  console.log(`[pack] ${name} ${(size / 1e6).toFixed(2)} MB${parts} ${was}${triangles(doc)} triangles ${primitivesOf(doc).length} primitives`);
 });
