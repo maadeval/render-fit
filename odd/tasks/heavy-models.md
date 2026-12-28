@@ -15,9 +15,9 @@ Trial file: `input/matcha.skp` (308 MB; `/Users/madeval/Downloads/MILIMETROS mat
 
 ## Tasks
 
-- [x] **T1** (S1, S2) Export each component once and reduce dense geometry to a budget; texture budget. Route: inline. Commit: 69d352a
-- [x] **T2** (S1, S3) Blender: vectorized steps, light per vertex for dense parts. Route: inline. Commit: b75093b
-- [x] **T3** (S3, S4) Page and packing: `detail-*` material, compressed GLB, light collision mesh, spaces side by side. Route: gentle-ai-worker. Commit: 2ab2336
+- [x] **T1** (S1, S2) Export each component once and reduce dense geometry to a budget; texture budget. Route: inline. Commit: 98dfef1
+- [x] **T2** (S1, S3) Blender: vectorized steps, light per vertex for dense parts. Route: inline. Commit: 671a15b
+- [x] **T3** (S3, S4) Page and packing: `detail-*` material, compressed GLB, light collision mesh, spaces side by side. Route: gentle-ai-worker. Commit: fb0ae47
 - [x] **T4** (S1) Config for `matcha`, preview and full bake, checks in a real browser, README. Route: inline. Commit: the one that adds this line.
 
 ## Log

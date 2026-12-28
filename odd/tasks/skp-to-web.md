@@ -15,12 +15,12 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
 
 ## Tasks
 
-- [x] **T1** (S1) Read the `.skp` and export clean geometry, materials and tags. Route: inline. Commit: 8804091, 7513924
-- [x] **T2** (S2, S5) Blender headless: clean up, PBR materials, lights, lightmap bake, GLB. Route: inline. Commit: 8804091, 7513924
-- [x] **T3** (S3, S4) Web viewer: baked scene, character, camera, collisions. Route: inline. Commit: 4df1aad
-- [x] **T4** (S1-S4) One command runs the whole pipeline; README; check in a real browser. Route: inline. Commit: 7513924, 4df1aad
-- [x] **T5** (S7) Export edges and drawings; bake every building of the file; doors apart. Route: inline. Commit: d5697d0
-- [x] **T6** (S7, S4) Viewer: places, aerial view, doors that open, drawings on the ground; checks in a real browser. Route: inline. Commit: 4500d62
+- [x] **T1** (S1) Read the `.skp` and export clean geometry, materials and tags. Route: inline. Commit: 3e6d421, 51043d8
+- [x] **T2** (S2, S5) Blender headless: clean up, PBR materials, lights, lightmap bake, GLB. Route: inline. Commit: 3e6d421, 51043d8
+- [x] **T3** (S3, S4) Web viewer: baked scene, character, camera, collisions. Route: inline. Commit: 03b0275
+- [x] **T4** (S1-S4) One command runs the whole pipeline; README; check in a real browser. Route: inline. Commit: 51043d8, 03b0275
+- [x] **T5** (S7) Export edges and drawings; bake every building of the file; doors apart. Route: inline. Commit: 8ce9ea2
+- [x] **T6** (S7, S4) Viewer: places, aerial view, doors that open, drawings on the ground; checks in a real browser. Route: inline. Commit: 4f614f4
 
 ## Log
 
@@ -31,7 +31,7 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
 - **L5** Evidence, T3: Chromium on the M4 Pro GPU, 62 fps, no console errors; keyboard, drag, first person, touch stick and failed-load message checked. `scripts/check_walk.js`: 0 walls crossed in 16 directions (14 with collisions turned off, so the check does detect them).
 - **L6** Evidence, T4: pinned Python dependencies installed in a clean environment export the model; full build, `--preview` and `npm run build` succeed.
 - **L7** Decision: the sun is baked a second time on its own, so the character's shadow only removes light where the sun really arrives.
-- **L8** Slices: 8804091 has 713 authored lines, over the ~400 guide; how to deliver it is decided when publishing.
+- **L8** Slices: 3e6d421 has 713 authored lines, over the ~400 guide; how to deliver it is decided when publishing.
 - **L9** User, verbatim: "buenisimo, antes de ir para ese lado quiero que muestres en la web todo lo que hay en el archivo de sketchup que te pase, no solo esa parte".
 - **L10** Finding: besides the office, the file holds a roofless building with three rooms (doors, windows, a loft with a ladder), a site plan drawn on the ground (`Grupo#20`) and `tecnico inicial.dwg`, which only holds scattered CAD symbols.
 - **L11** Evidence for T5 and T6, full bake of `spaces/mediterraneo.json` (4096 px, 400 samples), headless Chromium on an M4 Pro:
@@ -42,7 +42,7 @@ First goal: make it work with `input/escritorio.skp`. The general framework come
   - Left out because SketchUp hides it: five plain groups (11 faces) and about 2,300 lines, nearly all from the technical drawing.
   - The bathroom lamps are not in the model; they were added because no sun reaches those rooms.
   - Not checked: a real phone.
-- **L12** Native review of 2158e87..e69f9e6 (lineage `review-2d323d85e50e6859`) stopped as `escalated`, not approved. Both blocking findings were checked by hand:
+- **L12** Native review of e8aa807..d9f4036 (lineage `review-2d323d85e50e6859`) stopped as `escalated`, not approved. Both blocking findings were checked by hand:
   - R3-001 (drawing lines never get the viewport size) is wrong: three.js sets it in `LineSegments2.onBeforeRender`; measured 1200x750, then 800x600 after a resize.
   - R4-001 (configs with the old `bake.probe` field fail) is true and intended: both configs in the repository use `probes`.
   - R4-002 (publishing deletes the old space first) fixed: it is moved aside and restored if the move fails. Tried in a scratch directory.

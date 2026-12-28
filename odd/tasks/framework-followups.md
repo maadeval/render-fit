@@ -15,10 +15,10 @@ What the heavy test left to fix in the framework itself, for any model. The tria
 
 ## Tasks
 
-- [x] **T1** (S1, S2, S3, S5) Budgets and publishing: `scripts/texture_maps.py`, `scripts/simplify.mjs`, `scripts/pack_web.mjs`, `scripts/build_space.sh`. Route: gentle-ai-worker, with T2. Commit: `c46025e`
-- [x] **T2** (S4, S6) Page: `web/src/`, `web/index.html`. Route: gentle-ai-worker, with T1. Commit: `363c708`
-- [x] **T3** (S7, S8) `scripts/draft_space.py`, `scripts/check_space.py`. Route: inline, after the workers stalled. Commit: `f350ba5`
-- [x] **T4** Wire the check and the commands, build a drafted config end to end, README, delete the trial spaces. Route: inline. Commit: `f350ba5` (wiring, README), `91c80bf` (deletion)
+- [x] **T1** (S1, S2, S3, S5) Budgets and publishing: `scripts/texture_maps.py`, `scripts/simplify.mjs`, `scripts/pack_web.mjs`, `scripts/build_space.sh`. Route: gentle-ai-worker, with T2. Commit: `34e73ee`
+- [x] **T2** (S4, S6) Page: `web/src/`, `web/index.html`. Route: gentle-ai-worker, with T1. Commit: `755040c`
+- [x] **T3** (S7, S8) `scripts/draft_space.py`, `scripts/check_space.py`. Route: inline, after the workers stalled. Commit: `f05a8c0`
+- [x] **T4** Wire the check and the commands, build a drafted config end to end, README, delete the trial spaces. Route: inline. Commit: `f05a8c0` (wiring, README), `daf4167` (deletion)
 
 ## Log
 
