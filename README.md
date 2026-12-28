@@ -60,7 +60,7 @@ What the draft works out, and what to review:
 | `sun` | The most open side | Azimuth: the model does not say where north is |
 | `materials` | Words in their names, in Spanish, English or Portuguese | Glass, metals and anything that looks wrong |
 
-Before baking, `npm run space` checks the config against the geometry and stops if the spawn or a place is inside something solid, has no floor or is out of reach.
+Before baking, `npm run space` checks the config against the geometry and stops if the spawn or a place is inside something solid or closed off from the spawn, has no floor or is out of reach.
 
 | Field | Meaning |
 | --- | --- |

@@ -24,7 +24,7 @@ async function load(manager) {
   };
   const list = await fetch(url('spaces/index.json'));
   // Without the file, the server of Vite answers with the page itself.
-  const missing = list.status === 404 || list.headers.get('content-type')?.includes('html');
+  const missing = list.status === 404 || (list.ok && list.headers.get('content-type')?.includes('html'));
   if (!missing && !list.ok) throw new Error(`spaces/index.json: ${list.status}`);
   const spaces = missing ? [] : await list.json();
   if (!spaces.length) throw new NoSpaces('spaces/index.json has no spaces');

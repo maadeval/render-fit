@@ -604,10 +604,9 @@ def main():
     config = {"title": source.stem.replace("_", " ").strip().capitalize(), "source": str(home), **config}
     # The same check the build runs: a place that fails it is of no use to anyone.
     errors, warnings = check(config, work)
-    bad = {p["name"] for p in config["places"][1:] if any(f"'{p['name']}'" in e.split(":")[0] for e in errors)}
-    if bad:
+    while bad := {p["name"] for p in config["places"][1:] if any(e.startswith(f"place '{p['name']}': ") for e in errors)}:
         config["places"] = [p for p in config["places"] if p["name"] not in bad]
-        doubts.append(f"places: {', '.join(sorted(bad))} dropped, there is no room to stand")
+        doubts.append(f"places: {', '.join(sorted(bad))} dropped, there is no room to stand or no way for the air to get there")
         errors, warnings = check(config, work)
     path.parent.mkdir(exist_ok=True)
     path.write_text(text(config), "utf-8")

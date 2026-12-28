@@ -175,7 +175,8 @@ def seen_from(points, passable, lo, hi, ground, spots):
     area = triangle_area(points)
     above = points.max((1, 2)) > ground + 0.01
     share = area[touched & above].sum() / max(area[above].sum(), 1e-9)
-    around = [air[tuple(slice(max(0, c - 1), c + 2) for c in cell)].any() for cell in cells]
+    # Next to a surface the cell itself may be taken: then its neighbours tell.
+    around = [air[cell] if not solid[cell] else air[tuple(slice(max(0, c - 1), c + 2) for c in cell)].any() for cell in cells]
     return around, share, bool(air[:, :, -1].any())
 
 
@@ -280,7 +281,8 @@ def check(config, work):
         warnings.append(f"spawn: only {share:.0%} of the model touches the air around it, the rest will not be shown")
     for (name, _), ok in zip(spots[1:], reached[1:]):
         if not ok:
-            warnings.append(f"{name}: closed off from the spawn, its walls will not be lit; is a door missing in 'doors'?")
+            # The build only keeps what the air of the spawn touches: there would be nothing to see from here.
+            errors.append(f"{name}: inside something solid or closed off from the spawn; is a door missing in 'doors'?")
     for i, ok in enumerate(reached[len(spots):]):
         if not ok:
             warnings.append(f"probe {i}: inside something solid or closed off from the spawn")
