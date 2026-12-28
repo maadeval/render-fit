@@ -50,9 +50,11 @@ def choose(textures):
 
 def main(folder):
     folder = Path(folder)
-    for old in [*folder.glob("textures/*-normal.png"), *folder.glob("textures/*-web.*")]:
-        old.unlink()
     textures = [m for m in json.loads((folder / "scene.json").read_text())["materials"] if m["texture"]]
+    # What an earlier run made. A material may itself be called "web" or "normal": its texture stays.
+    originals = {folder / t["texture"]["file"] for t in textures}
+    for old in {*folder.glob("textures/*-normal.png"), *folder.glob("textures/*-web.*")} - originals:
+        old.unlink()
     for t in textures:
         t["path"] = folder / t["texture"]["file"]
         with Image.open(t["path"]) as image:

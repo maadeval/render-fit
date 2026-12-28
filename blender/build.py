@@ -603,7 +603,8 @@ def bake(objects, name, direct_only=False, positions=False):
             material.node_tree.nodes.remove(node)
     pixels = np.zeros(size * size * 4, np.float32)
     image.pixels.foreach_get(pixels)
-    return pixels.reshape(size, size, 4)[::-1, :, :3]
+    # One invalid pixel would spread through the denoiser and leave no valid light range.
+    return np.nan_to_num(pixels.reshape(size, size, 4)[::-1, :, :3], posinf=0, neginf=0)
 
 
 def bake_vertices(objects, direct_only=False):
