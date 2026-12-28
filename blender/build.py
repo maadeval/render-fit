@@ -2,13 +2,13 @@
 
 blender -b --factory-startup -P blender/build.py -- <space.json> <work_dir> <out_dir> [--preview]
 
-Writes scene.glb (UV0 textures, UV1 lightmap), probe-<n>.hdr, collision.glb and drawing.bin to out_dir,
+Writes scene.glb (UV0 textures, UV1 lightmap; dense parts carry their light in COLOR_0), probe-<n>.hdr,
+collision.glb and drawing.bin to out_dir,
 and space.json, the float bakes lightmap.npy and sunlight.npy and the reference renders to work_dir.
 """
 import fnmatch
 import json
 import math
-import random
 import sys
 from pathlib import Path
 
@@ -24,9 +24,10 @@ config = json.loads(Path(args[0]).read_text())
 work, out = Path(args[1]).resolve(), Path(args[2]).resolve()
 preview = "--preview" in args
 out.mkdir(parents=True, exist_ok=True)
-random.seed(1)
 
 VOXEL = 0.05
+REACH = 0.3  # metres between vertices that carry light, at most
+PATCH = 0.0025  # square metres a triangle that carries light can cover
 SPLIT = 0.0003  # distance between the two sides of a zero-thickness face
 
 
@@ -95,6 +96,61 @@ def find_doors(solid, names):
     return result, hinges
 
 
+def refine(data):
+    """Split the big triangles of the dense parts: light per vertex needs vertices where the light changes.
+
+    Only longest edges are split, and on both sides, so no sliver and no crack appears. The pieces keep the
+    face number of their triangle.
+    """
+    dense = data["dense"].astype(bool)
+    if not dense.any():
+        return data
+    rest = {k: v[~dense] for k, v in data.items()}
+    data = {k: v[dense] for k, v in data.items()}
+    points = data["points"]
+    corners = np.concatenate([points, data["uv"], data["back_uv"]], 2)
+    _, spot = np.unique(np.round(points.reshape(-1, 3) / 0.0001).astype(np.int64), axis=0, return_inverse=True)
+    spot, source = spot.reshape(-1, 3), np.arange(len(points))
+    while True:
+        ends = np.sort(np.stack([spot, np.roll(spot, -1, 1)], 2).reshape(-1, 2), axis=1)
+        keys, first, edge = np.unique(ends[:, 0] * (spot.max() + 1) + ends[:, 1], return_index=True, return_inverse=True)
+        p = corners[..., :3]
+        # One length per edge, so that the triangles around it agree on which is the longest.
+        length = np.linalg.norm(p - np.roll(p, -1, 1), axis=2).ravel()[first]
+        rank = np.empty(len(keys), int)
+        rank[np.argsort(length, kind="stable")] = np.arange(len(keys))
+        edge = edge.reshape(-1, 3)
+        longest = rank[edge].argmax(1)
+        top = edge[np.arange(len(edge)), longest]
+        area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2
+        cut = length > REACH
+        cut[top[area > PATCH]] = True
+        if not cut.any():
+            break
+        while True:
+            more = top[cut[edge].any(1)]
+            if cut[more].all():
+                break
+            cut[more] = True
+        touched = cut[edge].any(1)
+        turn = (longest[touched, None] + np.arange(3)) % 3
+        row = np.flatnonzero(touched)[:, None]
+        c, s, e, own = corners[row, turn], spot[row, turn], edge[row, turn], source[touched]
+        middle, number = (c + np.roll(c, -1, 1)) / 2, spot.max() + 1 + e
+        a, b = cut[e[:, 1]], cut[e[:, 2]]
+        pieces = []
+        for some, names in ((~a, ("m0", 1, 2)), (a, ("m0", 1, "m1")), (a, ("m0", "m1", 2)),
+                            (~b, (0, "m0", 2)), (b, (0, "m0", "m2")), (b, ("m0", 2, "m2"))):
+            pick = [(middle, number, int(n[1])) if isinstance(n, str) else (c, s, n) for n in names]
+            pieces.append((np.stack([x[some, i] for x, _, i in pick], 1), np.stack([y[some, i] for _, y, i in pick], 1), own[some]))
+        corners = np.concatenate([corners[~touched], *(x for x, _, _ in pieces)])
+        spot = np.concatenate([spot[~touched], *(y for _, y, _ in pieces)])
+        source = np.concatenate([source[~touched], *(z for _, _, z in pieces)])
+    fine = {k: v[source] for k, v in data.items()}
+    fine["points"], fine["uv"], fine["back_uv"] = corners[..., :3], corners[..., 3:5], corners[..., 5:]
+    return {k: np.concatenate([rest[k], fine[k]]) for k in rest}
+
+
 def air_voxels(points, passable):
     """Flood the empty space from the spawn point: everything the visitor could ever be in."""
     pad = 1.0
@@ -102,13 +158,18 @@ def air_voxels(points, passable):
     hi = np.array(config["bounds"]["max"]) + pad
     shape = np.ceil((hi - lo) / VOXEL).astype(int)
     solid = np.zeros(shape, bool)
-    for a, b, c in points[~passable]:
-        n = max(2, int(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / (VOXEL * 0.5)) + 1)
+    walls = points[~passable]
+    longest = np.linalg.norm(walls - np.roll(walls, 1, 1), axis=2).max(1)
+    pieces = np.maximum(2, (longest / (VOXEL * 0.5)).astype(int) + 1)
+    for n in np.unique(pieces):
         i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
         inside = i + j <= n
         u, v = i[inside][:, None] / n, j[inside][:, None] / n
-        cells = ((a + (b - a) * u + (c - a) * v - lo) / VOXEL).astype(int)
-        solid[tuple(np.clip(cells, 0, shape - 1).T)] = True
+        same = walls[pieces == n]
+        for some in np.array_split(same, len(same) * len(u) // 4_000_000 + 1):
+            a, b, c = (some[:, k, None] for k in range(3))
+            cells = ((a + (b - a) * u + (c - a) * v - lo) / VOXEL).astype(int)
+            solid[tuple(np.clip(cells, 0, shape - 1).reshape(-1, 3).T)] = True
     # Nobody looks from under the ground.
     solid[:, :, :max(0, int((config["stage"]["z"] - lo[2]) / VOXEL))] = True
     air = np.zeros(shape, bool)
@@ -129,119 +190,168 @@ def air_voxels(points, passable):
     return air, lo, shape
 
 
-def visible_sides(points, passable):
-    """SketchUp faces have no reliable outside. A side counts only if it can be seen from the air."""
+def visible_sides(points, passable, dense):
+    """SketchUp faces have no reliable outside. A side counts only if it can be seen from the air.
+
+    Sides are numbered 2 * triangle + (0 front, 1 back).
+    """
     air, lo, shape = air_voxels(points, passable)
-    tree = BVHTree.FromPolygons(points.reshape(-1, 3).tolist(), [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(points))])
+    tree = BVHTree.FromPolygons(points.reshape(-1, 3).tolist(), np.arange(len(points) * 3).reshape(-1, 3).tolist())
+    normals = unit(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]))
+    facing = np.stack([normals, -normals], 1).reshape(-1, 3)
+    rng = np.random.default_rng(1)
 
-    normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
-
-    def look(origin, normal):
-        """(reaches open air, sides hit on the way)"""
-        hits = set()
-        for _ in range(40):
-            d = Vector((random.gauss(0, 1), random.gauss(0, 1), random.gauss(0, 1))).normalized()
-            d = (d + normal * 1.01).normalized()
-            _, _, index, distance = tree.ray_cast(origin, d, 3.0)
-            t = np.arange(VOXEL, 3.0 if index is None else distance, VOXEL)[:, None]
-            cells = ((np.array(origin) + np.array(d) * t - lo) / VOXEL).astype(int)
+    def look(sides, corner_weights):
+        """One ray from each side: (reaches open air, side hit or -1)"""
+        way = facing[sides]
+        origin = np.einsum("tcx,c->tx", points[sides // 2], corner_weights) + way * 0.0005
+        d = unit(unit(rng.normal(size=way.shape)) + way * 1.01)
+        found = [tree.ray_cast(o, v, 3.0)[2:] for o, v in zip(origin.tolist(), d.tolist())]
+        hit = np.array([-1 if i is None else i for i, _ in found], int)
+        reach = np.array([3.0 if t is None else t for _, t in found])
+        seen, left = np.zeros(len(sides), bool), np.arange(len(sides))
+        for t in np.arange(VOXEL, 3.0, VOXEL):
+            left = left[(reach[left] > t) & ~seen[left]]
+            if not len(left):
+                break
+            cells = ((origin[left] + d[left] * t - lo) / VOXEL).astype(int)
             outside = ((cells < 0) | (cells >= shape)).any(1)
-            if outside.any() or air[tuple(cells.T)].any():
-                return True, hits
-            if index is not None:
-                hits.add((index, 0 if np.dot(normals[index], d) < 0 else 1))
-        return False, hits
+            seen[left] = outside | air[tuple(np.clip(cells, 0, shape - 1).T)]
+        back = np.einsum("tx,tx->t", normals[hit], d) >= 0
+        return seen, np.where(hit < 0, -1, hit * 2 + back)
 
-    result = np.zeros((len(points), 2), bool)
-    pending = {}
-    for i, (a, b, c) in enumerate(points):
-        normal = Vector(normals[i]).normalized()
-        spots = [(a + b + c) / 3] + [a * u + b * v + c * (1 - u - v) for u, v in ((.8, .1), (.1, .8), (.1, .1))]
-        for side, n in enumerate((normal, -normal)):
-            hits = set()
-            for p in spots:
-                open_air, found = look(Vector(p) + n * 0.0005, n)
-                hits |= found
-                if open_air:
-                    result[i, side] = True
+    result = np.zeros(len(points) * 2, bool)
+    pairs = []  # (side still unseen, side it looks at)
+    # A dense part has many triangles to find its way out; a big face deserves a careful look.
+    for some, spots, rays in ((np.repeat(~dense, 2), 4, 40), (np.repeat(dense, 2), 1, 16)):
+        pending = np.flatnonzero(some)
+        for corner_weights in ((1 / 3, 1 / 3, 1 / 3), (.8, .1, .1), (.1, .8, .1), (.1, .1, .8))[:spots]:
+            for _ in range(rays):
+                if not len(pending):
                     break
-            if not result[i, side]:
-                pending[i, side] = hits
+                seen, hit = look(pending, corner_weights)
+                result[pending[seen]] = True
+                pairs.append(np.stack([pending, hit], 1)[~seen & (hit >= 0)])
+                pending = pending[~seen]
+    pairs = np.concatenate(pairs) if pairs else np.zeros((0, 2), int)
+    pairs = np.unique(pairs[~result[pairs[:, 0]]], axis=0)
     # Slots thinner than a voxel hold no air cell: a side facing a visible side is visible too.
     # Two rounds reach what shows through a slot without filling every closed cabinet.
     for _ in range(2):
-        found = [key for key, hits in pending.items() if any(result[h] for h in hits)]
-        for key in found:
-            result[key] = True
-            del pending[key]
-    return result
+        result[pairs[result[pairs[:, 1]], 0]] = True
+    return result.reshape(-1, 2)
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-20)
+
+
+def split_direction(points, normals, dense):
+    """Which way each corner moves to part the two sides of a face. Curved parts must move together or they tear."""
+    way = np.repeat(normals[:, None], 3, 1)
+    if dense.any():
+        _, spot = np.unique(np.round(points[dense].reshape(-1, 3) / 0.0001).astype(np.int64), axis=0, return_inverse=True)
+        spot, corner = spot.ravel(), way[dense].reshape(-1, 3)
+        total = unit(np.stack([np.bincount(spot, corner[:, k]) for k in range(3)], 1))[spot]
+        along = np.einsum("cx,cx->c", total, corner)
+        way[dense] = np.where(np.abs(along)[:, None] > 0.3, total * np.sign(along)[:, None], corner).reshape(-1, 3, 3)
+    return way
 
 
 def build_mesh(data, hinges, materials):
-    points = data["points"]
+    data = refine(data)
+    points, dense = data["points"], data["dense"].astype(bool)
     glassy = [i for i, m in enumerate(materials) if m.get("glass")]
-    # Doors open and glass lets see through: what is behind them counts as visible.
-    sides = visible_sides(points, (data["door"] >= 0) | np.isin(data["front"], glassy))
+    sheer = [i for i, m in enumerate(materials) if m.get("glass") or m.get("sheer")]
+    # Doors open, glass and curtains let see through: what is behind them counts as visible.
+    sides = visible_sides(points, (data["door"] >= 0) | np.isin(data["front"], sheer), dense)
     # Decide per face: triangles of one face must not end up on different planes.
     _, face = np.unique(data["face"], return_inverse=True)
     for side in (0, 1):
         sides[:, side] = np.bincount(face, sides[:, side])[face] > 0
     print(f"[mesh] {len(points)} triangles; front only {(sides[:, 0] & ~sides[:, 1]).sum()}, back only "
           f"{(~sides[:, 0] & sides[:, 1]).sum()}, both {sides.all(1).sum()}, never seen {(~sides.any(1)).sum()}")
+    # A dense part is one skin: its triangles share normals and light only if they all move to the same layer,
+    # and one that no ray saw among others that were is a hole.
+    _, shell = np.unique(data["shell"], return_inverse=True)
+    size = np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1)
+    whole, front, back = (np.bincount(shell, w) for w in (size, size * sides[:, 0], size * sides[:, 1]))
+    lost = np.flatnonzero(dense & ~sides.any(1) & (np.maximum(front, back) > 0.3 * whole)[shell])
+    sides[lost, (back > front)[shell][lost].astype(int)] = True
+    layered = sides.all(1)
+    layered |= dense & (np.bincount(shell, layered) > 0)[shell]
     default = len(materials) - 1
-    # Each face reflects what its nearest probe sees; each door is its own object.
+    # Each face (dense part) reflects what its nearest probe sees; each door is its own object.
+    _, face = np.unique(np.where(dense, -1 - shell, face), return_inverse=True)
     weight = np.bincount(face)[:, None]
     middle = np.stack([np.bincount(face, points.mean(1)[:, k]) for k in range(3)], 1) / weight
     probes = np.array(config["bake"]["probes"])
     nearest = np.linalg.norm(middle[:, None] - probes[None], axis=2).argmin(1)[face]
     group = np.where(data["door"] >= 0, len(probes) + data["door"], nearest)
-    verts, uvs, mats, groups = [], [], [], []
-    for i, tri in enumerate(points):
-        normal = np.cross(tri[1] - tri[0], tri[2] - tri[0])
-        normal /= np.linalg.norm(normal)
-        for side in (0, 1):
-            if not sides[i, side]:
-                continue
-            own, other = (("front", "uv"), ("back", "back_uv"))[::1 if side == 0 else -1]
-            # An unpainted side takes the paint of the other one.
-            material, uv = (data[own[0]][i], data[own[1]][i]) if data[own[0]][i] >= 0 else (data[other[0]][i], data[other[1]][i])
-            offset = normal * (SPLIT if side == 0 else -SPLIT) if sides[i].all() else 0
-            order = [0, 1, 2] if side == 0 else [2, 1, 0]
-            verts += (tri + offset)[order].tolist()
-            uvs += uv[order].tolist()
-            mats.append(material if material >= 0 else default)
-            groups.append(group[i])
-    verts, uvs, mats = np.array(verts).reshape(-1, 3, 3), np.array(uvs).reshape(-1, 3, 2), np.array(mats, np.int32)
-    groups, glass = np.array(groups), np.isin(mats, glassy)
+    away = split_direction(points, unit(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])), dense)
+    made = []
+    for side, own, other in ((0, ("front", "uv"), ("back", "back_uv")), (1, ("back", "back_uv"), ("front", "uv"))):
+        pick = np.flatnonzero(sides[:, side])
+        # An unpainted side takes the paint of the other one.
+        painted = data[own[0]][pick] >= 0
+        paint = np.where(painted, data[own[0]][pick], data[other[0]][pick])
+        uv = np.where(painted[:, None, None], data[own[1]][pick], data[other[1]][pick])
+        moved = points[pick] + away[pick] * np.where(layered[pick], SPLIT if side == 0 else -SPLIT, 0)[:, None, None]
+        order = [0, 1, 2] if side == 0 else [2, 1, 0]
+        made.append((pick, moved[:, order], uv[:, order], np.where(paint >= 0, paint, default)))
+    pick, verts, uvs, mats = (np.concatenate(a) for a in zip(*made))
+    # Both sides of a curtain are there, each with its own paint: rays must meet only the one they see.
+    curtain = [i for i, m in enumerate(materials) if m.get("sheer")]
+    veil = (np.isin(data["front"], curtain) | np.isin(data["back"], curtain))[pick] & ~np.isin(mats, glassy)
+    for i in np.unique(mats[veil]):
+        materials[i]["veil"] = True
+    order = np.argsort(pick, kind="stable")
+    pick, verts, uvs, mats, veil = pick[order], verts[order], uvs[order], mats[order].astype(np.int32), veil[order]
+    groups, glass = group[pick], np.isin(mats, glassy)
+    fine = dense[pick] & (groups < len(probes)) & ~glass
     # Glass goes to its own objects: it is not baked and must let the light in.
-    opaque, clear = [], []
+    opaque, detail, clear = [], [], []
     for g in np.unique(groups):
         door = g - len(probes)
         name, origin = f"space-{g}", np.zeros(3)
         if door >= 0:
             name, origin = f"door-{door}", hinges[door][0]
-        for made, suffix, pick in ((opaque, "", ~glass), (clear, "-glass", glass)):
-            pick = pick & (groups == g)
-            if pick.any():
-                obj = make_object(name + suffix, verts[pick] - origin, uvs[pick], mats[pick], materials)
+        for made, title, chosen in ((opaque, name, ~glass & ~fine), (detail, f"detail-{g}", fine), (clear, name + "-glass", glass)):
+            chosen = chosen & (groups == g)
+            if chosen.any():
+                obj = make_object(title, verts[chosen] - origin, uvs[chosen], mats[chosen], materials, smooth=made is detail, veil=veil[chosen])
                 obj.location = origin
                 made.append(obj)
-    return opaque, clear
+    return opaque, detail, clear
 
 
-def make_object(name, verts, uvs, mats, materials):
+def make_object(name, verts, uvs, mats, materials, smooth=False, veil=None):
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(verts.reshape(-1, 3).tolist(), [], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(mats))])
-    mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", uvs.reshape(-1))
+    count = len(mats)
+    mesh.vertices.add(count * 3)
+    mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())
+    mesh.loops.add(count * 3)
+    mesh.loops.foreach_set("vertex_index", np.arange(count * 3, dtype=np.int32))
+    mesh.polygons.add(count)
+    mesh.polygons.foreach_set("loop_start", np.arange(0, count * 3, 3, dtype=np.int32))
+    mesh.update(calc_edges=True)
+    mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", uvs.astype(np.float32).ravel())
     used, slots = np.unique(mats, return_inverse=True)
     for i in used:
         mesh.materials.append(materials[i])
     mesh.polygons.foreach_set("material_index", slots.astype(np.int32))
+    if veil is not None and veil.any():
+        mesh.attributes.new("veil", "FLOAT", "FACE").data.foreach_set("value", veil.astype(np.float32))
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
     bm.to_mesh(mesh)
     bm.free()
+    if smooth:
+        mesh.shade_smooth()
+        mesh.set_sharp_from_angle(angle=math.radians(45))
+    else:
+        mesh.shade_flat()
     return link(name, mesh)
 
 
@@ -322,17 +432,22 @@ def build_material(spec):
     bsdf.inputs["Roughness"].default_value = rule.get("roughness", 0.6)
     bsdf.inputs["Metallic"].default_value = rule.get("metallic", 0.0)
     material.use_backface_culling = True
-    if rule.get("glass") or spec["alpha"] < 0.95:
+    if rule.get("glass") or spec["alpha"] <= 0.5:
         material["glass"] = True
         bsdf.inputs["Base Color"].default_value = (0.9, 0.95, 0.95, 1)
         bsdf.inputs["Roughness"].default_value = 0.03
         bsdf.inputs["Alpha"].default_value = 0.12
         return material
+    if spec["alpha"] < 0.95:  # a curtain, not a window: it keeps its paint and catches light
+        material["sheer"] = True
+        bsdf.inputs["Alpha"].default_value = spec["alpha"]
     if spec["texture"]:
         path = work / spec["texture"]["file"]
         colour = tree.nodes.new("ShaderNodeTexImage")
-        colour.image = bpy.data.images.load(str(path))
+        colour.image = bpy.data.images.load(str(next(path.parent.glob(f"{path.stem}-web.*"), path)))
         tree.links.new(colour.outputs["Color"], bsdf.inputs["Base Color"])
+        if not path.with_name(path.stem + "-normal.png").exists():  # too small to deserve relief
+            return material
         normal = tree.nodes.new("ShaderNodeTexImage")
         normal.image = bpy.data.images.load(str(path.with_name(path.stem + "-normal.png")))
         normal.image.colorspace_settings.name = "Non-Color"
@@ -342,6 +457,33 @@ def build_material(spec):
         tree.links.new(normal.outputs["Color"], mapping.inputs["Color"])
         tree.links.new(mapping.outputs["Normal"], bsdf.inputs["Normal"])
     return material
+
+
+def hide_backs(materials):
+    """Let Cycles see curtains as the page does: from behind, a side is not there. Returns how to undo it."""
+    added = []
+    for material in (m for m in materials if m.get("veil")):
+        tree = material.node_tree
+        output = next(n for n in tree.nodes if n.type == "OUTPUT_MATERIAL")
+        surface = output.inputs["Surface"].links[0].from_socket
+        veil, side, both, clear, mix = (tree.nodes.new(f"ShaderNode{n}") for n in
+                                        ("Attribute", "NewGeometry", "Math", "BsdfTransparent", "MixShader"))
+        veil.attribute_name = "veil"
+        both.operation = "MULTIPLY"
+        tree.links.new(veil.outputs["Fac"], both.inputs[0])
+        tree.links.new(side.outputs["Backfacing"], both.inputs[1])
+        tree.links.new(both.outputs[0], mix.inputs[0])
+        tree.links.new(surface, mix.inputs[1])
+        tree.links.new(clear.outputs[0], mix.inputs[2])
+        tree.links.new(mix.outputs[0], output.inputs["Surface"])
+        added.append((tree, surface, output, (veil, side, both, clear, mix)))
+
+    def undo():  # the exporter only understands the plain material
+        for tree, surface, output, nodes in added:
+            tree.links.new(surface, output.inputs["Surface"])
+            for node in nodes:
+                tree.nodes.remove(node)
+    return undo
 
 
 # ---------------------------------------------------------------- light
@@ -409,6 +551,10 @@ def setup_cycles(samples):
 
 # ---------------------------------------------------------------- bake
 
+def lightmap_size():
+    return config["bake"]["size"] // (4 if preview else 1)
+
+
 def lightmap_uvs(objects):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
@@ -432,12 +578,12 @@ def lightmap_uvs(objects):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=3 / config["bake"]["size"], shape_method="AABB")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=3 / lightmap_size(), shape_method="AABB")
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
 def bake(objects, name, direct_only=False, positions=False):
-    size = config["bake"]["size"] // (4 if preview else 1)
+    size = lightmap_size()
     image = bpy.data.images.new(name, size, size, float_buffer=True, alpha=False)
     image.colorspace_settings.name = "Non-Color"
     for material in {s.material for o in objects for s in o.material_slots}:
@@ -450,7 +596,7 @@ def bake(objects, name, direct_only=False, positions=False):
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.object.bake(type="POSITION" if positions else "DIFFUSE", pass_filter={"DIRECT"} if direct_only else {"DIRECT", "INDIRECT"},
-                        margin=6, margin_type="EXTEND", use_clear=True)
+                        margin=0, use_clear=True)  # see spread()
     for material in bpy.data.materials:
         node = material.node_tree and material.node_tree.nodes.get("bake-target")
         if node:
@@ -460,9 +606,53 @@ def bake(objects, name, direct_only=False, positions=False):
     return pixels.reshape(size, size, 4)[::-1, :, :3]
 
 
+def bake_vertices(objects, direct_only=False):
+    """Light at each vertex of the dense parts, one array per object."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        colours = obj.data.color_attributes
+        colours.active_color = colours.get("light") or colours.new("light", "FLOAT_COLOR", "POINT")
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT"} if direct_only else {"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+    result = []
+    for obj in objects:
+        colour = np.zeros(len(obj.data.vertices) * 4, np.float32)
+        obj.data.color_attributes["light"].data.foreach_get("color", colour)
+        result.append(np.nan_to_num(colour.reshape(-1, 4)[:, :3]).clip(0))
+    return result
+
+
+def even_out(mesh, light, dark=0.04, rounds=4):
+    """Vertices pressed against something bake black and drag their triangles down: take light from the neighbours."""
+    ends = np.zeros(len(mesh.edges) * 2, np.int32)
+    mesh.edges.foreach_get("vertices", ends)
+    a, b = ends.reshape(-1, 2).T
+    a, b = np.concatenate([a, b]), np.concatenate([b, a])
+    light = light.copy()
+    for _ in range(rounds):
+        lit = light.max(1) > dark
+        use = lit[b] & ~lit[a]
+        count = np.bincount(a[use], minlength=len(light))
+        near = np.stack([np.bincount(a[use], light[b[use], k], len(light)) for k in range(3)], 1) / np.maximum(count, 1)[:, None]
+        light = np.where((count > 0)[:, None], np.maximum(light, near * 0.6), light)
+    return light
+
+
+def store_light(objects, light, sun, top):
+    """COLOR_0 as the page reads it: square root of the light, and the share of direct sun in alpha."""
+    full = config["sun"]["strength"] * config["sun"]["color"][0] / math.pi
+    for obj, all_light, sun_light in zip(objects, light, sun):
+        colour = np.empty((len(all_light), 4), np.float32)
+        colour[:, :3] = np.sqrt((even_out(obj.data, all_light) / top).clip(0, 1))
+        colour[:, 3] = (sun_light[:, 0] / full).clip(0, 1)
+        obj.data.color_attributes["light"].data.foreach_set("color", colour.ravel())
+
+
 def save_bake(name, light):
     np.save(work / f"{name}.npy", light)
     print("[bake]", name, light.shape[1], "mean", light.mean().round(3), "p99.5", np.percentile(light, 99.5).round(3))
+    return light
 
 
 def fill_contacts(light, position, cell=0.03, reach=0.2, dark=0.04):
@@ -491,6 +681,34 @@ def fill_contacts(light, position, cell=0.03, reach=0.2, dark=0.04):
     result = light.copy()
     result[unlit] = np.maximum(light[unlit], fill[where])
     return result
+
+
+def spread(light, covered, rounds=6):
+    """Carry the light past the edge of each island, for filtering and compression, never over another island.
+
+    Blender's own margin is drawn object by object and writes over the edges of the objects baked before.
+    """
+    light, covered = light.copy(), covered.copy()
+    height, width = covered.shape
+    around = [(y, x) for y in (-1, 0, 1) for x in (-1, 0, 1) if y or x]
+    for _ in range(rounds):
+        near = covered.copy()
+        near[1:] |= covered[:-1]
+        near[:-1] |= covered[1:]
+        column = near.copy()
+        near[:, 1:] |= column[:, :-1]
+        near[:, :-1] |= column[:, 1:]
+        rows, columns = np.nonzero(near & ~covered)
+        total, count = np.zeros((len(rows), 3), np.float32), np.zeros(len(rows), np.float32)
+        for y, x in around:
+            r, c = np.clip(rows + y, 0, height - 1), np.clip(columns + x, 0, width - 1)
+            some = covered[r, c]
+            total[some] += light[r[some], c[some]]
+            count += some
+        some = count > 0
+        light[rows[some], columns[some]] = total[some] / count[some, None]
+        covered[rows[some], columns[some]] = True
+    return light
 
 
 def denoise(light):
@@ -599,7 +817,8 @@ def main():
     data, hinges, flat, lines, scene = load()
     specs = scene["materials"] + [{"name": "default", "color": [0.8, 0.8, 0.8], "alpha": 1, "texture": None}]
     materials = [build_material(s) for s in specs]
-    space, glass = build_mesh(data, hinges, materials)
+    space, detail, glass = build_mesh(data, hinges, materials)
+    show_backs = hide_backs(materials)
     for obj in glass:
         obj.hide_render = True
     stage = build_stage(build_material({"name": "stage", "color": config["stage"]["color"], "alpha": 1, "texture": None}))
@@ -614,15 +833,21 @@ def main():
     for m in metals:
         m.default_value = 0
     light = bake(baked, "lightmap")
+    fine_light = bake_vertices(detail) if detail else []
     # Sun alone, so the page knows exactly where the character can cast a shadow.
     background = bpy.context.scene.world.node_tree.nodes["Background"].inputs["Strength"]
     sky_strength, background.default_value = background.default_value, 0
     for lamp in lamps:
         lamp.hide_render = True
-    samples, bpy.context.scene.cycles.samples = bpy.context.scene.cycles.samples, 64
-    save_bake("sunlight", denoise(bake(baked, "sunlight", direct_only=True)))
-    bpy.context.scene.cycles.samples = 1
-    save_bake("lightmap", denoise(fill_contacts(light, bake(baked, "position", positions=True))))
+    samples, bpy.context.scene.cycles.samples = bpy.context.scene.cycles.samples, 1
+    position = bake(baked, "position", positions=True)
+    covered = position.any(2)
+    bpy.context.scene.cycles.samples = 64
+    save_bake("sunlight", denoise(spread(bake(baked, "sunlight", direct_only=True), covered)))
+    fine_sun = bake_vertices(detail, direct_only=True) if detail else []
+    light = save_bake("lightmap", denoise(spread(fill_contacts(light, position), covered)))
+    light_range = float(np.percentile(light.max(axis=2), 99.7))
+    store_light(detail, fine_light, fine_sun, light_range)
     bpy.context.scene.cycles.samples = samples
     for m, value in zip(metals, metallic):
         m.default_value = value
@@ -636,6 +861,7 @@ def main():
     for i, position in enumerate(config["bake"]["probes"]):
         render_probe(i, position)
     render_reference()
+    show_backs()
     drawing = []
     if flat and len(flat["points"]):
         paint = np.where(flat["front"] >= 0, flat["front"], len(materials) - 1).astype(np.int32)
@@ -643,9 +869,11 @@ def main():
         up = np.cross(flat["points"][:, 1] - flat["points"][:, 0], flat["points"][:, 2] - flat["points"][:, 0])[:, 2] > 0
         points = np.where(up[:, None, None], flat["points"], flat["points"][:, ::-1])
         drawing = [make_object("drawing", points, flat["uv"], paint, materials)]
-    export([*space, stage, *glass, *drawing], "scene.glb", export_image_format="AUTO", export_tangents=False)
-    walls = [o for o in (*space, stage, *glass) if not o.name.startswith("door-")]
-    export(walls, "collision.glb", export_materials="NONE", export_normals=False, export_texcoords=False)
+    export([*space, *detail, stage, *glass, *drawing], "scene.glb", export_image_format="AUTO", export_tangents=False,
+           export_vertex_color="ACTIVE")
+    walls = [o for o in (*space, *detail, stage, *glass) if not o.name.startswith("door-")]
+    export(walls, "collision.glb", export_materials="NONE", export_normals=False, export_texcoords=False,
+           export_vertex_color="NONE")
 
     places = [{k: to_web(v) if isinstance(v, list) else v for k, v in p.items()} for p in config.get("places", [])]
     (work / "space.json").write_text(json.dumps({
@@ -654,6 +882,7 @@ def main():
         "probes": [to_web(p) for p in config["bake"]["probes"]], "title": config.get("title"),
         "places": places, "doors": [{"hinge": to_web(h), "tip": to_web(t)} for h, t in hinges], "drawing": export_lines(lines),
         "sun": {"direction": to_web(towards_sun), "color": config["sun"]["color"], "strength": config["sun"]["strength"]}, "characterHeight": config["character_height"],
+        "lightmapRange": light_range,
     }))
     bpy.ops.wm.save_as_mainfile(filepath=str(work / "space.blend"))
 
