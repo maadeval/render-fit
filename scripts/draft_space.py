@@ -1,7 +1,7 @@
 """Write a first config for a model, complete enough to build: bounds, stage, places, doors, materials, light.
 
 What the geometry leaves open is printed as a doubt, for a person to look at.
-Usage: draft_space.py input/<file>.skp [name] [--force]
+Usage: draft_space.py input/<file>.skp [name] [--force] [--out <dir>]
 """
 import argparse
 import json
@@ -572,11 +572,25 @@ def text(config):
     return "{\n" + ",\n".join(blocks) + "\n}\n"
 
 
+def config_path(name, out=None):
+    """Where the config is written: repo spaces/ by default, <out>/ with --out."""
+    folder = Path(out).resolve() if out else ROOT / "spaces"
+    return folder / f"{name}.json"
+
+
+def work_path(name, out=None):
+    """Where the draft exports geometry: repo work/<name> by default, <out>/.work/<name> with --out."""
+    if out:
+        return Path(out).resolve() / ".work" / name
+    return ROOT / "work" / name
+
+
 def main():
-    parser = argparse.ArgumentParser(prog="npm run draft --", description="Write spaces/<name>.json for a SketchUp file.")
+    parser = argparse.ArgumentParser(prog="npm run draft --", description="Write <name>.json for a SketchUp file.")
     parser.add_argument("source", help="input/<file>.skp")
     parser.add_argument("name", nargs="?", help="name of the space, by default that of the file")
     parser.add_argument("--force", action="store_true", help="overwrite the config if there is one")
+    parser.add_argument("--out", help="write <dir>/<name>.json and use <dir>/.work/<name>")
     given = parser.parse_args()
     source = Path(given.source).resolve()
     if not source.is_file():
@@ -585,10 +599,11 @@ def main():
     name = given.name or re.sub(r"[^a-z0-9]+", "-", plain_stem).strip("-")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
         sys.exit(f"[draft] '{name}' cannot be the name of a space: use lowercase letters, digits and hyphens")
-    path = ROOT / "spaces" / f"{name}.json"
+    path = config_path(name, given.out)
+    shown = f"spaces/{name}.json" if not given.out else str(path)
     if path.exists() and not given.force:
-        sys.exit(f"[draft] spaces/{name}.json already exists: give another name, or --force to overwrite it")
-    work = ROOT / "work" / name
+        sys.exit(f"[draft] {shown} already exists: give another name, or --force to overwrite it")
+    work = work_path(name, given.out)
     skp_export.main(source, work)
     scene = json.loads((work / "scene.json").read_text("utf-8"))
     with np.load(work / "geometry.npz") as data:
@@ -608,15 +623,15 @@ def main():
         config["places"] = [p for p in config["places"] if p["name"] not in bad]
         doubts.append(f"places: {', '.join(sorted(bad))} dropped, there is no room to stand or no way for the air to get there")
         errors, warnings = check(config, work)
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text(config), "utf-8")
-    print(f"[draft] spaces/{name}.json: {len(config['places'])} places, {len(config.get('doors', []))} kinds of door, "
+    print(f"[draft] {shown}: {len(config['places'])} places, {len(config.get('doors', []))} kinds of door, "
           f"{len(config['materials']) - 1} materials recognised")
     for line in [*doubts, *warnings]:
         print(f"[draft] look at {line}")
     for line in errors:
         print(f"[draft] to fix before building: {line}")
-    print(f"[draft] then: npm run space -- spaces/{name}.json --preview")
+    print(f"[draft] then: npm run space -- {shown} --preview")
     sys.exit(1 if errors else 0)
 
 

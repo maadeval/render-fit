@@ -23,16 +23,19 @@ test('--help lists every command', () => {
     }
   }
 });
+
 test('unknown command exits 1 with a message', () => {
   const result = cli(['frobnicate']);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /unknown command.*frobnicate/i);
 });
+
 test('missing command exits 1 and prints help', () => {
   const result = cli([]);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /usage|command/i);
 });
+
 test('command modules not built yet report not available yet', () => {
   for (const command of ['doctor', 'version', 'update']) {
     if (existsSync(path.join(root, 'cli', 'commands', `${command}.mjs`))) continue;
@@ -41,6 +44,15 @@ test('command modules not built yet report not available yet', () => {
     assert.match(result.stderr, new RegExp(`${command} is not available yet`));
   }
 });
+
+test('each implemented command supports --help', () => {
+  for (const command of ['draft', 'build', 'preview']) {
+    const result = cli([command, '--help']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(`render-fit ${command}`));
+  }
+});
+
 test('an interrupted update is undone before any command runs', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'render-fit-main-'));
   try {
@@ -63,6 +75,33 @@ test('an interrupted update is undone before any command runs', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('build without a config exits non-zero with usage', () => {
+  const result = cli(['build']);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /usage|config/i);
+});
+
+test('draft and build --help document --out', () => {
+  for (const command of ['draft', 'build', 'preview']) {
+    const result = cli([command, '--help']);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /--out/);
+  }
+});
+
+test('package bin and scripts delegate to the CLI', async () => {
+  const { readFileSync } = await import('node:fs');
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.bin?.['render-fit'], 'bin/render-fit.mjs');
+  assert.equal(pkg.scripts.draft, 'node bin/render-fit.mjs draft');
+  assert.equal(pkg.scripts.space, 'node bin/render-fit.mjs build');
+  assert.equal(pkg.scripts.test, 'node --test test/');
+  assert.equal(pkg.scripts.dev, 'vite web');
+  assert.equal(pkg.scripts.build, 'vite build web');
+  assert.equal(pkg.scripts.preview, 'vite preview web');
+});
+
 test('the doctor child of a running update keeps the pending journal', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'render-fit-main-'));
   try {
@@ -84,16 +123,4 @@ test('the doctor child of a running update keeps the pending journal', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('package bin points at the CLI and existing scripts stay as they were', async () => {
-  const { readFileSync } = await import('node:fs');
-  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.bin?.['render-fit'], 'bin/render-fit.mjs');
-  assert.equal(pkg.scripts.draft, '.venv/bin/python -I scripts/draft_space.py');
-  assert.equal(pkg.scripts.space, 'scripts/build_space.sh');
-  assert.equal(pkg.scripts.test, 'node --test test/');
-  assert.equal(pkg.scripts.dev, 'vite web');
-  assert.equal(pkg.scripts.build, 'vite build web');
-  assert.equal(pkg.scripts.preview, 'vite preview web');
 });

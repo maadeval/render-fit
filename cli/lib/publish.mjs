@@ -1,0 +1,82 @@
+import {
+  existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
+} from 'node:fs';
+import path from 'node:path';
+import { acquireLock } from './lock.mjs';
+
+function isDirectory(target) {
+  try {
+    return statSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Entry for one space in spaces/index.json, keeping the other entries and their order. */
+export function upsertEntry(entries, entry) {
+  if (!Array.isArray(entries)) throw new Error('spaces/index.json must be an array');
+  if (entries.some((item) => item && item.name === entry.name)) {
+    return entries.map((item) => (item && item.name === entry.name ? entry : item));
+  }
+  return [...entries, entry];
+}
+
+export function readIndex(file) {
+  if (!existsSync(file)) return [];
+  const entries = JSON.parse(readFileSync(file, 'utf8'));
+  if (!Array.isArray(entries)) throw new Error(`${file} must hold an array`);
+  return entries;
+}
+
+export function indexText(entries) {
+  return `${JSON.stringify(entries, null, 1)}\n`;
+}
+
+export function writeIndex(entries, file) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, indexText(entries), 'utf8');
+}
+
+/** Put back the published space of a publish that was interrupted halfway through. */
+export function recoverPrevious(layout, ops = {}) {
+  const rename = ops.renameSync ?? renameSync;
+  const remove = ops.rmSync ?? rmSync;
+  if (isDirectory(layout.previous) && !isDirectory(layout.publicDir)) {
+    mkdirSync(path.dirname(layout.publicDir), { recursive: true });
+    rename(layout.previous, layout.publicDir);
+  }
+  remove(layout.previous, { recursive: true, force: true });
+}
+
+/**
+ * Publish work/out atomically: keep the old space until the new one and the
+ * index are in place, and restore it if either move fails.
+ */
+export function publish(layout, name, ops = {}) {
+  const rename = ops.renameSync ?? renameSync;
+  const remove = ops.rmSync ?? rmSync;
+  let lock = null;
+  try {
+    mkdirSync(layout.spacesDir, { recursive: true });
+    if (layout.indexLock) lock = acquireLock(layout.indexLock, { blocking: true });
+    recoverPrevious(layout, ops);
+    if (layout.index) {
+      const space = JSON.parse(readFileSync(path.join(layout.out, 'space.json'), 'utf8'));
+      const entry = { name, title: space.title || name };
+      const entries = upsertEntry(readIndex(layout.index), entry);
+      writeIndex(entries, layout.workIndex);
+    }
+    if (isDirectory(layout.publicDir)) rename(layout.publicDir, layout.previous);
+    try {
+      rename(layout.out, layout.publicDir);
+      if (layout.index) rename(layout.workIndex, layout.index);
+    } catch (error) {
+      remove(layout.publicDir, { recursive: true, force: true });
+      recoverPrevious(layout, ops);
+      throw error;
+    }
+    remove(layout.previous, { recursive: true, force: true });
+  } finally {
+    lock?.release();
+  }
+}
