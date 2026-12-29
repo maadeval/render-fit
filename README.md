@@ -42,6 +42,50 @@ npm run build                                     # static site in web/dist
 
 Doors open when the character comes near.
 
+## Share with an agent
+
+The same conversion can be run by a coding agent: the person installs it once, then asks for `/render-fit` and answers its questions.
+
+In Claude Code, add the plugin marketplace and install the plugin:
+
+```
+/plugin marketplace add maadeval/render-fit
+/plugin install render-fit@render-fit-marketplace
+```
+
+The plugin exposes `/render-fit:render-fit` and the `render-fit` skill. For opencode, Codex CLI, Pi, Gemini CLI and any other agent with a shell, install the CLI once — it puts the skill where the agent reads it and registers `/render-fit` where the agent supports custom commands (Codex CLI uses `$render-fit` or `/skills`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/maadeval/render-fit/main/install.sh | sh          # macOS
+```
+
+```powershell
+irm https://raw.githubusercontent.com/maadeval/render-fit/main/install.ps1 | iex                # Windows
+```
+
+Running the installer once also registers the bare `/render-fit` personal skill and command in Claude Code. Then in the agent, type `/render-fit` (or just ask to turn a `.skp` into a walkable space); the person talks and does not type CLI commands.
+
+The conversation follows `skill/SKILL.md`:
+
+1. `render-fit version --check` (best effort, short timeout). When a newer version exists the agent asks whether to download it; on yes it runs `render-fit update`, re-reads the refreshed `SKILL.md` paths that `update` prints and continues. On no it keeps the installed version and does not ask again in that run; on unknown or offline it continues.
+2. If the CLI is not installed, the agent runs the installer for the OS. Then `render-fit doctor --json`, and `render-fit doctor --install` if something is missing.
+3. The agent asks where to save the space on every conversion and calls it `<dir>`.
+4. `render-fit draft <file.skp> <name> --out <dir>` writes `<dir>/<name>.json` and prints the `[draft] look at ...` lines.
+5. `render-fit preview <dir>/<name>.json --out <dir>` runs a quick build, serves it on localhost and opens the browser. The agent asks one question about place names or framing, the sun, or doubtful doors and materials; edits go in `<dir>/<name>.json` and the preview repeats.
+6. `render-fit build <dir>/<name>.json --out <dir>` builds at full quality; it can take 5–12 minutes and needs memory.
+7. `render-fit preview <dir>` serves the built space(s) and opens the browser on localhost. The agent reports the URL.
+
+With `--out <dir>`, the chosen folder holds `<dir>/<name>.json`, `<dir>/<name>/` and `<dir>/.work/<name>/`:
+
+```
+<dir>/
+  <name>.json            # config: source, bounds, places, doors, lamps, sun, materials, bake
+  <name>/                # published space: space.json, scene.glb, collision.glb, lightmap.webp, sunlight.webp, drawing.bin, probe-*
+  .work/<name>/          # intermediates and blender.log
+```
+
+`render-fit update` downloads the release tarball from the repo, checks its sha256 and swaps versions atomically; a failed update leaves the installed version untouched, and a successful one refreshes the skill and command copies and reuses tools whose pinned version did not change.
+
 ## Add a space
 
 1. `npm run draft -- input/<file>.skp [name]` writes `spaces/<name>.json`, by default with the name of the file. It builds as it is. It never overwrites a config unless given `--force`.

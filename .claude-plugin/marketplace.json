@@ -1,0 +1,13 @@
+{
+  "name": "render-fit-marketplace",
+  "owner": {
+    "name": "maadeval"
+  },
+  "plugins": [
+    {
+      "name": "render-fit",
+      "source": "./plugins/render-fit",
+      "description": "Turn a SketchUp .skp into a walkable web space and serve it on localhost."
+    }
+  ]
+}

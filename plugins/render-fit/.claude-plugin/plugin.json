@@ -1,0 +1,8 @@
+{
+  "name": "render-fit",
+  "version": "0.1.0",
+  "description": "Turn a SketchUp .skp into a walkable web space and serve it on localhost.",
+  "author": {
+    "name": "maadeval"
+  }
+}
