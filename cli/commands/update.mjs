@@ -12,7 +12,7 @@ function runDoctor(appDir) {
     const child = spawn(
       process.execPath,
       [join(appDir, 'bin', 'render-fit.mjs'), 'doctor', '--install'],
-      { cwd: appDir, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: appDir, env: { ...process.env, RENDER_FIT_UPDATE_CHILD: '1' }, stdio: ['ignore', 'pipe', 'pipe'] },
     );
     let stdout = '';
     let stderr = '';
@@ -108,7 +108,10 @@ export async function run(argv = []) {
       return 1;
     }
   }
-  await finalizeSwap(appDir);
+  if (!(await finalizeSwap(appDir))) {
+    console.error('[render-fit] update failed: the rollback journal disappeared before the update was confirmed');
+    return 1;
+  }
   console.log(`[render-fit] updated to ${result.version}`);
   if (result.manifest?.notes) console.log(`[render-fit] notes: ${result.manifest.notes}`);
 

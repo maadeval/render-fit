@@ -25,12 +25,16 @@ function help() {
 
 export async function run(argv) {
   // An interrupted update leaves a journal next to the app: undo it before any
-  // command runs, so no command acts on a mixture of old and new files.
-  try {
-    await recoverSwap();
-  } catch (error) {
-    process.stderr.write(`[render-fit] could not undo an interrupted update: ${error?.message ?? error}\n`);
-    return 1;
+  // command runs, so no command acts on a mixture of old and new files. The
+  // doctor child of a running update is exempt: its parent still owns the
+  // journal until the update is confirmed or rolled back.
+  if (process.env.RENDER_FIT_UPDATE_CHILD !== '1') {
+    try {
+      await recoverSwap();
+    } catch (error) {
+      process.stderr.write(`[render-fit] could not undo an interrupted update: ${error?.message ?? error}\n`);
+      return 1;
+    }
   }
   if (!argv.length) {
     process.stderr.write(`${help()}\n`);

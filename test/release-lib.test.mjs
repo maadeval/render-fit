@@ -474,7 +474,7 @@ test('update runs doctor --install in the new install and prints refreshed SKILL
   const doctorSkillPath = join(scratch, 'home', '.codex', 'skills', 'render-fit', 'SKILL.md');
   const doctorBin = [
     "import { writeFileSync } from 'node:fs';",
-    'writeFileSync(process.env.DOCTOR_MARKER, process.argv.slice(2).join(" "));',
+    'writeFileSync(process.env.DOCTOR_MARKER, process.argv.slice(2).join(" ") + "|" + process.env.RENDER_FIT_UPDATE_CHILD);',
     `console.log("[doctor] ${doctorSkillPath}");`,
     '',
   ].join('\n');
@@ -491,7 +491,7 @@ test('update runs doctor --install in the new install and prints refreshed SKILL
     DOCTOR_MARKER: marker,
   }));
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(await readFile(marker, 'utf8'), 'doctor --install');
+  assert.equal(await readFile(marker, 'utf8'), 'doctor --install|1');
   assert.match(result.stdout, /\[render-fit\] updated to 0\.2\.0/);
   assert.match(result.stdout, new RegExp(doctorSkillPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });

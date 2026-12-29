@@ -510,9 +510,9 @@ export async function rollbackSwap(appDir = resolveAppDir()) {
   const journal = await readJournal(path);
   if (!journal) return false;
   await rollbackFrom(root, journal);
+  await rm(path, { force: true });
   await rm(journal.backupDir, { recursive: true, force: true });
   if (journal.workDir) await rm(journal.workDir, { recursive: true, force: true });
-  await rm(path, { force: true });
   return true;
 }
 
@@ -652,8 +652,10 @@ export async function swapIntoApp({
         // not empty or already gone
       }
     }
-    await rm(journalPath(root), { force: true });
-    const suffix = problems.length ? ` (rollback issues: ${problems.join('; ')})` : '';
+    if (!problems.length) await rm(journalPath(root), { force: true });
+    const suffix = problems.length
+      ? ` (rollback issues: ${problems.join('; ')}; journal and backup kept for the next run)`
+      : '';
     throw new Error(`update swap failed: ${err.message}${suffix}`);
   }
 }
@@ -712,6 +714,8 @@ export async function updateApp({
     }
     return { version, manifest, ...swap, workDir };
   } finally {
-    if (!keepWorkDir) await rm(workDir, { recursive: true, force: true });
+    if (!keepWorkDir && !(await readJournal(journalPath(root)))) {
+      await rm(workDir, { recursive: true, force: true });
+    }
   }
 }
