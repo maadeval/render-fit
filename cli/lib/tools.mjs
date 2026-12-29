@@ -364,7 +364,7 @@ function webSourceFingerprint(appDir) {
     for (const entry of entries) {
       const next = rel ? `${rel}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
-        if (next === 'dist' || next === 'public' || next === 'node_modules') continue
+        if (next === 'dist' || next === 'node_modules' || next === 'public/spaces') continue
         walk(next)
       } else if (entry.isFile()) {
         hash.update(next)
