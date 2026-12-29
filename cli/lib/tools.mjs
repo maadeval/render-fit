@@ -342,7 +342,7 @@ function inspectPython(dirs) {
   if (!isFile(dirs.venvPython)) return { ok: false, path: null }
   const result = runCapture(
     dirs.venvPython,
-    ['-c', 'import sys, openskp, numpy, PIL; assert sys.version_info[:2] == (3, 13)'],
+    ['-I', '-c', 'import sys, openskp, numpy, PIL; assert sys.version_info[:2] == (3, 13)'],
     { env: dirs.env, platform: dirs.platform, timeout: 60000 },
   )
   return { ok: result.ok, path: dirs.venvPython }
@@ -538,7 +538,7 @@ async function venvUsesPinnedPython(dirs) {
   if (!isFile(dirs.venvPython)) return false
   const result = runCapture(
     dirs.venvPython,
-    ['-c', 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 13) else 1)'],
+    ['-I', '-c', 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 13) else 1)'],
     { env: dirs.env, platform: dirs.platform, timeout: 30000 },
   )
   return result.ok
@@ -641,6 +641,7 @@ async function ensureWeb(dirs, nodePath, { log }) {
     await writeFileAtomic(stampPath, `${desiredStamp}\n`)
   }
   if (needBuild) {
+    await fsp.rm(webStampPath, { force: true })
     log('building the web viewer')
     const result = runCapture(npm, ['run', 'build'], {
       cwd: dirs.appDir,
