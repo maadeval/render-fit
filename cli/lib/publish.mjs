@@ -5,6 +5,8 @@ import path from 'node:path';
 import { acquireLock } from './lock.mjs';
 import { pythonPath } from './run.mjs';
 
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
 function moveSync(src, dest, ops = {}) {
   const rename = ops.renameSync ?? renameSync;
   try {
@@ -79,16 +81,24 @@ export function publish(layout, name, ops = {}) {
       const entries = upsertEntry(readIndex(layout.index), entry);
       writeIndex(entries, layout.workIndex);
     }
-    if (isDirectory(layout.publicDir)) moveSync(layout.publicDir, layout.previous, ops);
+    // Nothing may interrupt the moves below: the publishes space and its index
+    // have to land together, as the shell version did with its trapped signals.
+    const ignore = () => {};
+    for (const signal of SIGNALS) process.on(signal, ignore);
     try {
-      moveSync(layout.out, layout.publicDir, ops);
-      if (layout.index) moveSync(layout.workIndex, layout.index, ops);
-    } catch (error) {
-      remove(layout.publicDir, { recursive: true, force: true });
-      recoverPrevious(layout, ops);
-      throw error;
+      if (isDirectory(layout.publicDir)) moveSync(layout.publicDir, layout.previous, ops);
+      try {
+        moveSync(layout.out, layout.publicDir, ops);
+        if (layout.index) moveSync(layout.workIndex, layout.index, ops);
+      } catch (error) {
+        remove(layout.publicDir, { recursive: true, force: true });
+        recoverPrevious(layout, ops);
+        throw error;
+      }
+      remove(layout.previous, { recursive: true, force: true });
+    } finally {
+      for (const signal of SIGNALS) process.removeListener(signal, ignore);
     }
-    remove(layout.previous, { recursive: true, force: true });
   } finally {
     lock?.release();
   }

@@ -196,7 +196,10 @@ test('a failed Blender run prints the last 20 lines and keeps the published spac
 
 test('empty --out is rejected and preview refuses --out for a directory', async (t) => {
   const { parseBuildArgs } = await import('../cli/commands/build.mjs');
+  const { parseDraftArgs } = await import('../cli/commands/draft.mjs');
   const preview = await import('../cli/commands/preview.mjs');
+  assert.throws(() => parseDraftArgs(['model.skp', '--out', '']), /--out needs a directory/);
+  assert.throws(() => parseDraftArgs(['model.skp', '--out=']), /--out needs a directory/);
   assert.throws(() => parseBuildArgs(['c.json', '--out', '']), /--out needs a directory/);
   assert.throws(() => parseBuildArgs(['c.json', '--out=']), /--out needs a directory/);
   assert.throws(() => preview.parsePreviewArgs(['c.json', '--out=']), /--out needs a directory/);

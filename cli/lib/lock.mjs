@@ -25,31 +25,35 @@ const HOLDER = `
 import os, sys, time
 path, mode, result, token = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 open(result, 'w').write('ready')
-handle = open(path, 'a+b')
-if os.name == 'nt':
-    import msvcrt
-    handle.seek(0)
-    while True:
+try:
+    handle = open(path, 'a+b')
+    if os.name == 'nt':
+        import msvcrt
+        handle.seek(0)
+        while True:
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if mode != 'blocking':
+                    open(result, 'w').write('busy')
+                    sys.exit(0)
+                time.sleep(0.05)
+    else:
+        import fcntl
+        flags = fcntl.LOCK_EX | (0 if mode == 'blocking' else fcntl.LOCK_NB)
         try:
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            break
+            fcntl.flock(handle.fileno(), flags)
         except OSError:
-            if mode != 'blocking':
-                open(result, 'w').write('busy')
-                sys.exit(0)
-            time.sleep(0.05)
-else:
-    import fcntl
-    flags = fcntl.LOCK_EX | (0 if mode == 'blocking' else fcntl.LOCK_NB)
-    try:
-        fcntl.flock(handle.fileno(), flags)
-    except OSError:
-        open(result, 'w').write('busy')
-        sys.exit(0)
-handle.seek(0)
-handle.truncate()
-handle.write(token.encode('utf-8'))
-handle.flush()
+            open(result, 'w').write('busy')
+            sys.exit(0)
+    handle.seek(0)
+    handle.truncate()
+    handle.write(token.encode('utf-8'))
+    handle.flush()
+except Exception:
+    open(result, 'w').write('error')
+    raise
 open(result, 'w').write('ok')
 sys.stdin.read()
 `.trim();
@@ -99,13 +103,18 @@ export function acquireLock(file, { blocking = false, python } = {}) {
       continue;
     }
     let outcome = 'ready';
+    const deadline = Date.now() + 10000;
     for (;;) {
       try {
         outcome = readFileSync(resultFile, 'utf8').trim();
       } catch {
         outcome = 'ready';
       }
-      if (outcome === 'ok' || outcome === 'busy') break;
+      if (outcome === 'ok' || outcome === 'busy' || outcome === 'error') break;
+      if (!blocking && Date.now() > deadline) {
+        outcome = 'timeout';
+        break;
+      }
       sleep(5);
     }
     try {
@@ -113,13 +122,14 @@ export function acquireLock(file, { blocking = false, python } = {}) {
     } catch {
       // already gone
     }
-    if (outcome === 'busy') {
+    if (outcome === 'busy' || outcome === 'error' || outcome === 'timeout') {
       try {
         child.kill('SIGKILL');
       } catch {
         // already gone
       }
-      throw new LockedError(`${file} is locked by another process`);
+      if (outcome === 'busy') throw new LockedError(`${file} is locked by another process`);
+      throw new Error(`cannot lock ${file}: ${outcome === 'error' ? 'lock helper failed' : 'lock helper timed out'}`);
     }
     let released = false;
     return {

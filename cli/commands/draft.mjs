@@ -20,7 +20,11 @@ export function parseDraftArgs(argv) {
     else if (arg === '--out') {
       if (index + 1 >= argv.length) throw new Error('--out needs a directory');
       options.out = argv[++index];
-    } else if (arg.startsWith('--out=')) options.out = arg.slice('--out='.length);
+      if (!options.out) throw new Error('--out needs a directory');
+    } else if (arg.startsWith('--out=')) {
+      options.out = arg.slice('--out='.length);
+      if (!options.out) throw new Error('--out needs a directory');
+    }
     else if (arg.startsWith('-')) throw new Error(`unknown option: ${arg}`);
     else if (!options.source) options.source = arg;
     else if (!options.name) options.name = arg;
