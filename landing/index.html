@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#faf9f5" />
+    <meta
+      name="description"
+      content="render-fit turns a SketchUp .skp file into a walkable web page with light baked in Blender Cycles — installed once through your coding agent."
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%2318181b'/%3E%3Crect x='2' y='2' width='12' height='12' fill='%23faf9f5'/%3E%3Crect x='4' y='4' width='4' height='8' fill='%231347c8'/%3E%3Crect x='8' y='7' width='4' height='5' fill='%23d4451f'/%3E%3C/svg%3E" />
+    <link rel="preload" href="./fonts/GeistPixel-Square.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <title>render-fit — De SketchUp a un espacio web caminable</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <a class="brand" href="#top" aria-label="render-fit">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-text">render-fit</span>
+        </a>
+        <nav class="topnav" aria-label="Primary">
+          <a href="#pipeline" data-i18n="nav.pipeline">Pipeline</a>
+          <a href="#workflow" data-i18n="nav.workflow">Con tu agente</a>
+          <a href="#demo" data-i18n="nav.demo">Demo 3D</a>
+          <a href="#install" data-i18n="nav.install">Instalar</a>
+          <a href="#specs" data-i18n="nav.specs">Detalles</a>
+        </nav>
+        <div class="topbar-actions">
+          <div class="lang-switch" role="group" id="lang-group" aria-label="Cambiar idioma">
+            <button type="button" data-lang="es" aria-pressed="true">ES</button>
+            <button type="button" data-lang="en" aria-pressed="false">EN</button>
+          </div>
+          <a class="btn btn-sm btn-primary" href="#install" data-i18n="nav.cta">Usar ahora</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- HERO -->
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="shell hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow" data-i18n="hero.eyebrow">SKETCHUP 2021+  →  BLENDER CYCLES  →  THREE.JS LOCAL</p>
+            <h1 id="hero-title" data-i18n="hero.title">Convertí un .skp en una web donde caminás el espacio.</h1>
+            <p class="lead" data-i18n="hero.lead">
+              Luz global horneada en Blender Cycles, colisiones reales y puertas que se abren al acercarte. Lo instalás
+              una vez desde tu agente de código y corre 100% en tu máquina, sin cuentas ni subir modelos a la nube.
+            </p>
+            <div class="hero-ctas">
+              <a class="btn btn-primary" href="#install" data-i18n="hero.primaryCta">Instalar en tu agente</a>
+              <button class="btn btn-secondary" type="button" id="hero-walk-btn" data-i18n="hero.secondaryCta">
+                Caminar demo 3D
+              </button>
+            </div>
+            <ul class="fact-pills" id="hero-pills"></ul>
+          </div>
+
+          <div class="hero-stage">
+            <div class="sticker-frame">
+              <div class="frame-bar">
+                <span class="frame-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="frame-tag" data-i18n="hero.cardTag">CORTE AXONOMÉTRICO · ATELIER SOLAR</span>
+              </div>
+              <figure class="hero-figure">
+                <img
+                  class="pixel-sticker hero-sticker"
+                  src="./stickers/hero-atelier.png"
+                  width="820"
+                  height="672"
+                  alt="Atelier Solar pixelated Cycles architectural cutaway"
+                />
+                <figcaption class="frame-caption" data-i18n="hero.cardCaption">
+                  Render Cycles pixelado · luz directa + rebote + colisión BVH
+                </figcaption>
+              </figure>
+              <div class="hotspot-strip" role="tablist" id="hotspot-tabs" aria-label="Pipeline highlights"></div>
+              <p class="hotspot-detail" id="hotspot-detail" role="tabpanel"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3-STICKER PIPELINE -->
+      <section class="section section-white" id="pipeline" aria-labelledby="pipeline-title">
+        <div class="shell">
+          <div class="section-head">
+            <p class="eyebrow" data-i18n="pipeline.eyebrow">CÓMO FUNCIONA</p>
+            <h2 id="pipeline-title" data-i18n="pipeline.title">
+              Tres pasos automáticos, del modelo crudo al navegador.
+            </h2>
+            <p class="section-lead" data-i18n="pipeline.lead"></p>
+          </div>
+          <div class="pipeline-grid" id="pipeline-grid"></div>
+        </div>
+      </section>
+
+      <!-- AGENT CONVERSATION SHOWCASE -->
+      <section class="section" id="workflow" aria-labelledby="workflow-title">
+        <div class="shell">
+          <div class="section-head">
+            <p class="eyebrow" data-i18n="workflow.eyebrow">PENSADO PARA NO-DESARROLLADORES</p>
+            <h2 id="workflow-title" data-i18n="workflow.title">Hablás con tu agente. No escribís comandos.</h2>
+            <p class="section-lead" data-i18n="workflow.lead"></p>
+          </div>
+
+          <div class="workflow-grid">
+            <div class="chat-card">
+              <div class="chat-header">
+                <span class="chat-title" data-i18n="workflow.stepsLabel">Conversación real con /render-fit</span>
+                <div class="step-tabs" role="tablist" id="workflow-tabs"></div>
+              </div>
+              <div class="chat-body" id="workflow-panel" role="tabpanel"></div>
+            </div>
+
+            <aside class="folder-card">
+              <h3 data-i18n="workflow.folderTitle">Qué queda guardado en tu carpeta</h3>
+              <pre class="tree-box" aria-label="Folder structure"><code>&lt;carpeta&gt;/
+├── casa-patio.json       # places, doors, sun, materials
+├── casa-patio/           # web lista para caminar
+│   ├── space.json
+│   ├── scene.glb
+│   ├── collision.glb
+│   ├── lightmap.webp
+│   ├── sunlight.webp
+│   └── probe-0.hdr
+└── .work/casa-patio/     # intermedios y blender.log</code></pre>
+              <p class="folder-note" data-i18n="workflow.folderNote"></p>
+              <p class="folder-note folder-note-accent" data-i18n="workflow.updateNote"></p>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- LIVE 3D WALKABLE DEMO -->
+      <section class="section section-white" id="demo" aria-labelledby="demo-title">
+        <div class="shell">
+          <div class="section-head">
+            <p class="eyebrow" data-i18n="demo.eyebrow">DEMO 3D EN VIVO · MOTOR REAL DE RENDER-FIT</p>
+            <h2 id="demo-title" data-i18n="demo.title">Caminá Atelier Solar acá mismo.</h2>
+            <p class="section-lead" data-i18n="demo.lead"></p>
+          </div>
+
+          <div class="demo-shell" id="demo-shell">
+            <div class="demo-toolbar">
+              <nav class="demo-places" id="demo-places" aria-label="Saltar a un ambiente"></nav>
+              <div class="demo-actions">
+                <button type="button" class="btn btn-xs" id="demo-mode-btn" hidden>Primera persona</button>
+                <button type="button" class="btn btn-xs" id="demo-fs-btn" hidden>Pantalla completa</button>
+              </div>
+            </div>
+
+            <div class="demo-viewport" id="demo-viewport">
+              <canvas id="demo-canvas" aria-label="Atelier Solar 3D walkable space" hidden></canvas>
+              <div id="demo-stick" class="demo-stick" aria-hidden="true" hidden><i></i></div>
+
+              <!-- Poster & CSS-3D fallback shown before WebGL starts or if WebGL is unavailable -->
+              <div class="demo-poster" id="demo-poster">
+                <div class="poster-visual">
+                  <img
+                    class="pixel-sticker poster-turntable"
+                    src="./stickers/hero-atelier.png"
+                    width="820"
+                    height="672"
+                    alt="Atelier Solar 3D preview"
+                  />
+                </div>
+                <div class="poster-cta">
+                  <span class="poster-badge" data-i18n="demo.posterBadge">ESPACIO HORNEADO EN CYCLES · 0.90 MB</span>
+                  <button type="button" class="btn btn-primary btn-lg" id="demo-launch-btn" data-i18n="demo.launchBtn">
+                    Caminar el espacio 3D
+                  </button>
+                  <p class="demo-status" id="demo-status" role="status" aria-live="polite" hidden></p>
+                </div>
+              </div>
+            </div>
+
+            <ul class="demo-controls" id="demo-controls"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- INSTALLER HUB -->
+      <section class="section" id="install" aria-labelledby="install-title">
+        <div class="shell">
+          <div class="section-head">
+            <p class="eyebrow" data-i18n="install.eyebrow">INSTALACIÓN EN UN PASO</p>
+            <h2 id="install-title" data-i18n="install.title">Elegí tu agente e instalá render-fit una sola vez.</h2>
+            <p class="section-lead" data-i18n="install.lead"></p>
+          </div>
+
+          <div class="install-bar">
+            <div class="agent-tabs" role="tablist" id="agent-tabs" aria-label="Elegir agente de código"></div>
+            <div class="os-switch" role="group" id="os-switch" aria-label="Elegir sistema operativo">
+              <button type="button" data-os="macos" aria-pressed="true">macOS</button>
+              <button type="button" data-os="windows" aria-pressed="false">Windows</button>
+            </div>
+          </div>
+
+          <div class="install-grid" id="install-panel" role="tabpanel">
+            <!-- Non-developer natural prompt -->
+            <article class="install-card install-card-highlight">
+              <span class="card-kicker" data-i18n="install.noTermBadge">RECOMENDADO SI NO USÁS TERMINAL</span>
+              <h3 data-i18n="install.noTermTitle">Pegá esta frase directo en el chat de tu agente</h3>
+              <p class="card-sub" data-i18n="install.noTermBody"></p>
+              <div class="code-block">
+                <pre><code id="install-prompt-code"></code></pre>
+                <button type="button" class="copy-btn" data-copy-target="install-prompt-code">Copiar</button>
+              </div>
+            </article>
+
+            <!-- Direct command / plugin -->
+            <article class="install-card">
+              <span class="card-kicker" data-i18n="install.directBadge">INSTALACIÓN DIRECTA</span>
+              <h3 id="install-primary-label"></h3>
+              <div class="code-block">
+                <pre><code id="install-primary-code"></code></pre>
+                <button type="button" class="copy-btn" data-copy-target="install-primary-code">Copiar</button>
+              </div>
+
+              <div id="install-alt-wrap" class="alt-block" hidden>
+                <p class="alt-label" id="install-alt-label"></p>
+                <div class="code-block">
+                  <pre><code id="install-alt-code"></code></pre>
+                  <button type="button" class="copy-btn" data-copy-target="install-alt-code">Copiar</button>
+                </div>
+              </div>
+
+              <div class="invoke-box">
+                <span class="invoke-label" data-i18n="install.invokeLabel">
+                  Después, para convertir cualquier .skp:
+                </span>
+                <div class="invoke-row">
+                  <code class="invoke-pill" id="install-invoke-cmd">/render-fit</code>
+                  <span class="invoke-hint" id="install-invoke-hint"></span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- SPECS & BUDGETS -->
+      <section class="section section-white" id="specs" aria-labelledby="specs-title">
+        <div class="shell">
+          <div class="section-head">
+            <p class="eyebrow" data-i18n="specs.eyebrow">ARQUITECTURA Y LÍMITES REALES</p>
+            <h2 id="specs-title" data-i18n="specs.title">
+              Qué deduce el borrador solo y cómo trata archivos gigantes.
+            </h2>
+            <p class="section-lead" data-i18n="specs.lead"></p>
+          </div>
+
+          <div class="tables-stack">
+            <div class="table-wrap">
+              <h3 class="table-heading" data-i18n="specs.draftTitle">Qué arma draft automáticamente</h3>
+              <table class="spec-table" id="draft-table"></table>
+            </div>
+
+            <div class="table-wrap">
+              <h3 class="table-heading" data-i18n="specs.budgetTitle">Presupuestos y límites técnicos</h3>
+              <table class="spec-table" id="budget-table"></table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="shell footer-inner">
+        <div>
+          <p class="footer-brand">render-fit</p>
+          <p class="footer-summary" data-i18n="footer.summary"></p>
+          <p class="footer-credits" data-i18n="footer.credits"></p>
+        </div>
+        <a
+          class="btn btn-secondary btn-sm"
+          href="https://github.com/maadeval/render-fit"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-i18n="footer.repoLink"
+        >
+          Ver repositorio en GitHub
+        </a>
+      </div>
+    </footer>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

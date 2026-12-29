@@ -12,6 +12,9 @@
     "dev": "vite web",
     "build": "vite build web",
     "preview": "vite preview web",
+    "landing:dev": "vite landing",
+    "landing:build": "vite build landing",
+    "landing:preview": "vite preview landing",
     "test": "node --test test/"
   },
   "dependencies": {
