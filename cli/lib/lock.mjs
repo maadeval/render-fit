@@ -24,6 +24,13 @@ function sleep(ms) {
 const HOLDER = `
 import os, sys, time
 path, mode, result, token = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+try:
+    import signal
+    for signame in ('SIGINT', 'SIGTERM', 'SIGHUP'):
+        if hasattr(signal, signame):
+            signal.signal(getattr(signal, signame), signal.SIG_IGN)
+except Exception:
+    pass
 beat = result + '.beat'
 def touch():
     open(beat, 'w').write('1')

@@ -169,7 +169,9 @@ export async function run(argv, { root = ROOT, cwd = process.cwd(), env = proces
     if (blenderResult.error || blenderResult.status !== 0) {
       const lines = tailLines(log, 20, readFileSync);
       if (lines.length) process.stdout.write(`${lines.join('\n')}\n`);
-      process.stderr.write(`Blender failed, full log in ${log}\n`);
+      const relativeLog = path.relative(root, log);
+      const shownLog = relativeLog && !relativeLog.startsWith('..') && !path.isAbsolute(relativeLog) ? relativeLog : log;
+      process.stderr.write(`Blender failed, full log in ${shownLog}\n`);
       return 1;
     }
     for (const line of readFileSync(log, 'utf8').split(/\r?\n/)) {
