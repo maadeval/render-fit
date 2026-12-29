@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
@@ -261,7 +262,8 @@ function findOnPath(name, env = process.env, platform = process.platform) {
 
 function runCapture(file, args, { cwd, env = process.env, timeout = 30000, platform = process.platform } = {}) {
   const shell = platform === 'win32' && /\.(cmd|bat)$/i.test(file)
-  const result = spawnSync(file, args, {
+  const command = shell && /\s/.test(file) ? `"${file}"` : file
+  const result = spawnSync(command, args, {
     cwd,
     env,
     encoding: 'utf8',
@@ -346,9 +348,44 @@ function inspectPython(dirs) {
   return { ok: result.ok, path: dirs.venvPython }
 }
 
+const WEB_STAMP = '.render-fit-web.sha256'
+
+function webSourceFingerprint(appDir) {
+  const hash = createHash('sha256')
+  const root = path.join(appDir, 'web')
+  const walk = (rel) => {
+    let entries
+    try {
+      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true })
+    } catch {
+      return
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      const next = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory()) {
+        if (next === 'dist' || next === 'public' || next === 'node_modules') continue
+        walk(next)
+      } else if (entry.isFile()) {
+        hash.update(next)
+        hash.update(fs.readFileSync(path.join(root, next)))
+      }
+    }
+  }
+  walk('')
+  return hash.digest('hex')
+}
+
 function inspectWeb(dirs) {
   const index = path.join(dirs.webDist, 'index.html')
-  const ok = isFile(index)
+  if (!isFile(index)) return { ok: false, path: null }
+  let stamp = ''
+  try {
+    stamp = fs.readFileSync(path.join(dirs.nodeModules, WEB_STAMP), 'utf8').trim()
+  } catch {
+    stamp = ''
+  }
+  const ok = stamp && stamp === webSourceFingerprint(dirs.appDir)
   return { ok, path: ok ? dirs.webDist : null }
 }
 
@@ -578,8 +615,11 @@ async function ensureWeb(dirs, nodePath, { log }) {
   const stampPath = path.join(dirs.nodeModules, '.render-fit-package-lock.sha256')
   const currentStamp = await fsp.readFile(stampPath, 'utf8').then((text) => text.trim()).catch(() => '')
   const distIndex = path.join(dirs.webDist, 'index.html')
+  const desiredWeb = webSourceFingerprint(dirs.appDir)
+  const webStampPath = path.join(dirs.nodeModules, WEB_STAMP)
+  const currentWebStamp = await fsp.readFile(webStampPath, 'utf8').then((text) => text.trim()).catch(() => '')
   const needInstall = !isDir(dirs.nodeModules) || !currentStamp || currentStamp !== desiredStamp
-  const needBuild = needInstall || !isFile(distIndex)
+  const needBuild = needInstall || !isFile(distIndex) || currentWebStamp !== desiredWeb
   if (!needInstall && !needBuild) return
 
   if (!nodePath) throw new Error('Node is not available to install and build the web viewer')
@@ -611,6 +651,7 @@ async function ensureWeb(dirs, nodePath, { log }) {
     if (!result.ok) {
       throw new Error(`npm run build failed: ${(result.stderr || result.stdout || result.error?.message || '').trim()}`)
     }
+    await writeFileAtomic(webStampPath, `${desiredWeb}\n`)
   }
 }
 

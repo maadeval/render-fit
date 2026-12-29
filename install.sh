@@ -254,6 +254,7 @@ ESCAPED_APP_DIR="$(printf '%s' "$APP_DIR" | sed "s/'/'\\\\''/g")"
 cat > "$APP_DIR/render-fit" <<EOF
 #!/bin/sh
 APP_DIR='$ESCAPED_APP_DIR'
+export RENDER_FIT_HOME="\$APP_DIR"
 if [ -x "\$APP_DIR/tools/node/bin/node" ]; then
   NODE_BIN="\$APP_DIR/tools/node/bin/node"
 elif [ -x "\$APP_DIR/tools/node/node.exe" ]; then

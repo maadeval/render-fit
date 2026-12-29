@@ -176,10 +176,11 @@ try {
 @echo off
 setlocal
 set "APP_DIR=%~dp0"
+set "RENDER_FIT_HOME=%APP_DIR%"
 if exist "%APP_DIR%tools\node\node.exe" (
   "%APP_DIR%tools\node\node.exe" "%APP_DIR%bin\render-fit.mjs" %*
 ) else (
-  node "%APP_DIR%bin\render-fit.mjs" %*
+  "$nodeExe" "%APP_DIR%bin\render-fit.mjs" %*
 )
 exit /b %ERRORLEVEL%
 "@
