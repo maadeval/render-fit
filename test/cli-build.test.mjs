@@ -187,3 +187,24 @@ test('a failed Blender run prints the last 20 lines and keeps the published spac
   assert.equal(existsSync(path.join(out, 'house', 'scene.glb')), false);
   assert.equal(existsSync(path.join(out, '.work', 'house', 'blender.log')), true);
 });
+
+test('empty --out is rejected and preview refuses --out for a directory', async (t) => {
+  const { parseBuildArgs } = await import('../cli/commands/build.mjs');
+  const preview = await import('../cli/commands/preview.mjs');
+  assert.throws(() => parseBuildArgs(['c.json', '--out', '']), /--out needs a directory/);
+  assert.throws(() => parseBuildArgs(['c.json', '--out=']), /--out needs a directory/);
+  assert.throws(() => preview.parsePreviewArgs(['c.json', '--out=']), /--out needs a directory/);
+  const dir = tempDir(t);
+  const originalError = process.stderr.write;
+  let stderr = '';
+  process.stderr.write = (chunk) => {
+    stderr += chunk;
+    return true;
+  };
+  try {
+    assert.equal(await preview.run([dir, '--out', dir]), 1);
+  } finally {
+    process.stderr.write = originalError;
+  }
+  assert.match(stderr, /--out only applies to a \.json config/);
+});

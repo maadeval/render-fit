@@ -1,8 +1,19 @@
 import {
-  existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import { acquireLock } from './lock.mjs';
+
+function moveSync(src, dest, ops = {}) {
+  const rename = ops.renameSync ?? renameSync;
+  try {
+    rename(src, dest);
+  } catch (error) {
+    if (error.code !== 'EXDEV') throw error;
+    cpSync(src, dest, { recursive: true });
+    (ops.rmSync ?? rmSync)(src, { recursive: true, force: true });
+  }
+}
 
 function isDirectory(target) {
   try {
@@ -43,7 +54,7 @@ export function recoverPrevious(layout, ops = {}) {
   const remove = ops.rmSync ?? rmSync;
   if (isDirectory(layout.previous) && !isDirectory(layout.publicDir)) {
     mkdirSync(path.dirname(layout.publicDir), { recursive: true });
-    rename(layout.previous, layout.publicDir);
+    moveSync(layout.previous, layout.publicDir, ops);
   }
   remove(layout.previous, { recursive: true, force: true });
 }
@@ -53,7 +64,6 @@ export function recoverPrevious(layout, ops = {}) {
  * index are in place, and restore it if either move fails.
  */
 export function publish(layout, name, ops = {}) {
-  const rename = ops.renameSync ?? renameSync;
   const remove = ops.rmSync ?? rmSync;
   let lock = null;
   try {
@@ -66,10 +76,10 @@ export function publish(layout, name, ops = {}) {
       const entries = upsertEntry(readIndex(layout.index), entry);
       writeIndex(entries, layout.workIndex);
     }
-    if (isDirectory(layout.publicDir)) rename(layout.publicDir, layout.previous);
+    if (isDirectory(layout.publicDir)) moveSync(layout.publicDir, layout.previous, ops);
     try {
-      rename(layout.out, layout.publicDir);
-      if (layout.index) rename(layout.workIndex, layout.index);
+      moveSync(layout.out, layout.publicDir, ops);
+      if (layout.index) moveSync(layout.workIndex, layout.index, ops);
     } catch (error) {
       remove(layout.publicDir, { recursive: true, force: true });
       recoverPrevious(layout, ops);

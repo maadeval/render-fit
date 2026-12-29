@@ -19,7 +19,11 @@ export function parsePreviewArgs(argv) {
     else if (arg === '--out') {
       if (index + 1 >= argv.length) throw new Error('--out needs a directory');
       options.out = argv[++index];
-    } else if (arg.startsWith('--out=')) options.out = arg.slice('--out='.length);
+      if (!options.out) throw new Error('--out needs a directory');
+    } else if (arg.startsWith('--out=')) {
+      options.out = arg.slice('--out='.length);
+      if (!options.out) throw new Error('--out needs a directory');
+    }
     else if (arg.startsWith('-')) throw new Error(`unknown option: ${arg}`);
     else if (!options.target) options.target = arg;
     else throw new Error(`unexpected argument: ${arg}`);
@@ -57,13 +61,14 @@ export async function run(argv, { root = ROOT, cwd = process.cwd() } = {}) {
     const buildArgs = [target, '--preview', ...(out ? ['--out', out] : [])];
     const status = await runBuild(buildArgs, { root, cwd });
     if (status !== 0) return status;
-    const name = path.basename(target).replace(/\.json$/i, '');
+    const name = path.basename(target).replace(/\.json$/, '');
     const layout = makeLayout({ root, name, out });
     if (!existsSync(path.join(layout.publicDir, 'space.json'))) {
       return fail(`no built space found at ${layout.publicDir}`);
     }
     spaces = [{ name, dir: layout.publicDir }];
   } else {
+    if (options.out) return fail('--out only applies to a .json config');
     if (!statSync(target).isDirectory()) return fail(`${options.target} is neither a directory nor a .json config`);
     spaces = findSpaces(target);
     if (!spaces.length) return fail(`no built space found in ${target}`);

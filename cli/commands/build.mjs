@@ -27,7 +27,11 @@ export function parseBuildArgs(argv) {
     else if (arg === '--out') {
       if (index + 1 >= argv.length) throw new Error('--out needs a directory');
       options.out = argv[++index];
-    } else if (arg.startsWith('--out=')) options.out = arg.slice('--out='.length);
+      if (!options.out) throw new Error('--out needs a directory');
+    } else if (arg.startsWith('--out=')) {
+      options.out = arg.slice('--out='.length);
+      if (!options.out) throw new Error('--out needs a directory');
+    }
     else if (arg.startsWith('-')) throw new Error(`unknown option: ${arg}`);
     else if (!options.config) options.config = arg;
     else throw new Error(`unexpected argument: ${arg}`);
@@ -43,11 +47,19 @@ function directorySize(target) {
   return total;
 }
 
-function printSizes(dir) {
+function printSizes(dir, root) {
   if (!existsSync(dir)) return;
+  const entries = readdirSync(dir).sort().map((entry) => path.join(dir, entry));
+  if (process.platform !== 'win32') {
+    const relative = entries.map((entry) => path.relative(root, entry));
+    const result = spawnSync('du', ['-ch', ...relative], { cwd: root, encoding: 'utf8' });
+    if (!result.error && result.status === 0) {
+      process.stdout.write(result.stdout);
+      return;
+    }
+  }
   let total = 0;
-  for (const entry of readdirSync(dir).sort()) {
-    const full = path.join(dir, entry);
+  for (const full of entries) {
     const size = directorySize(full);
     total += size;
     process.stdout.write(`${humanSize(size)}\t${full}\n`);
@@ -86,7 +98,7 @@ export async function run(argv, { root = ROOT, cwd = process.cwd(), env = proces
     return 1;
   }
   const config = path.resolve(cwd, options.config);
-  const name = path.basename(config).replace(/\.json$/i, '');
+  const name = path.basename(config).replace(/\.json$/, '');
   if (!name) return fail(`cannot take a space name from ${options.config}`);
   let parsed;
   try {
@@ -175,7 +187,7 @@ export async function run(argv, { root = ROOT, cwd = process.cwd(), env = proces
       return fail(error.message);
     }
 
-    printSizes(layout.publicDir);
+    printSizes(layout.publicDir, root);
 
     const warning = [
       'import sys',

@@ -1,5 +1,5 @@
 import {
-  closeSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeSync,
+  closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,6 +33,57 @@ function readHolder(file) {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     return null;
+  }
+}
+
+function isStale(file, holder) {
+  if (holder && Number.isInteger(holder.pid)) {
+    const local = !holder.host || holder.host === os.hostname();
+    return local && !pidAlive(holder.pid);
+  }
+  try {
+    return Date.now() - statSync(file).mtimeMs > 1000;
+  } catch {
+    return true;
+  }
+}
+
+// Take a stale lock away without racing another process that does the same:
+// the file is renamed to a private tombstone first (only one rename wins), and
+// the tombstone is dropped only when it still holds the stale snapshot; a lock
+// created in between is put back with link() so no fresh owner loses it.
+function reclaimStale(file) {
+  let raw;
+  try {
+    raw = readFileSync(file, 'utf8');
+  } catch {
+    return;
+  }
+  if (!isStale(file, readHolder(file))) return;
+  const tomb = `${file}.stale-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    renameSync(file, tomb);
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  let moved = null;
+  try {
+    moved = readFileSync(tomb, 'utf8');
+  } catch {
+    moved = null;
+  }
+  if (moved !== raw) {
+    try {
+      linkSync(tomb, file);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
+  try {
+    unlinkSync(tomb);
+  } catch {
+    // already gone
   }
 }
 
@@ -70,23 +121,9 @@ export function acquireLock(file, { blocking = false, poll = 50 } = {}) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
       const holder = readHolder(file);
-      let stale = false;
-      if (holder && Number.isInteger(holder.pid)) {
-        const local = !holder.host || holder.host === os.hostname();
-        stale = local && !pidAlive(holder.pid);
-      } else {
-        try {
-          stale = Date.now() - statSync(file).mtimeMs > 1000;
-        } catch {
-          stale = true;
-        }
-      }
-      if (stale) {
-        try {
-          unlinkSync(file);
-        } catch {
-          // Another process recovered it first.
-        }
+      if (isStale(file, holder)) {
+        reclaimStale(file);
+        sleep(poll);
         continue;
       }
       if (!blocking) {
