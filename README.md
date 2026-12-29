@@ -1,6 +1,46 @@
 # render-fit
 
-Turns a SketchUp file into a web page where a character walks inside the space, with light baked in Blender.
+<p align="center">
+  <a href="https://render-fit.madeval.dev">
+    <img src="docs/media/banner.png" alt="render-fit — Turn any SketchUp .skp file into a walkable Three.js web space with light baked in Blender Cycles" width="100%" />
+  </a>
+</p>
+
+<p align="center">
+  <strong>Turn a SketchUp <code>.skp</code> file into a web page where a character walks inside the space, with global illumination baked in Blender Cycles.</strong><br />
+  100% local on macOS &amp; Windows · No SketchUp app required · No accounts or cloud uploads
+</p>
+
+<p align="center">
+  <a href="https://render-fit.madeval.dev"><strong>🌐 Live Landing &amp; Interactive 3D Demo</strong></a> ·
+  <a href="#share-with-an-agent"><strong>Install in Your Agent</strong></a> ·
+  <a href="#setup"><strong>Manual CLI Setup</strong></a> ·
+  <a href="#add-a-space"><strong>Auto-Draft Config</strong></a> ·
+  <a href="#heavy-models"><strong>Heavy Models</strong></a> ·
+  <a href="LICENSE"><strong>MIT License</strong></a>
+</p>
+
+---
+
+## Walkthrough Preview
+
+<p align="center">
+  <img src="docs/media/walkthrough.gif" alt="Animated walkthrough of Atelier Solar: aerial orbit with flat CAD floor plans, walking through an auto-opening hinged oak door into a Cycles-lit studio" width="760" />
+</p>
+
+<p align="center">
+  <sub>
+    <strong>Real output from the pipeline</strong> (<em>Atelier Solar</em>, 0.90 MB total) —
+    <a href="https://render-fit.madeval.dev/#demo">walk it live in your browser</a> or
+    <a href="docs/media/walkthrough.mp4">download the full-res MP4 video</a>.
+  </sub>
+</p>
+
+## How It Works
+
+<p align="center">
+  <img src="docs/media/pipeline.png" alt="Three-stage pipeline: 01 openskp + draft reads .skp geometry, 02 Blender 5.3 Cycles validates and bakes WebP lightmaps and HDR probes, 03 Three.js + BVH serves a local walkable space" width="100%" />
+</p>
 
 ```
 .skp ──openskp──▶ Blender (Cycles) ──▶ web/public/spaces/<name> ──▶ Three.js page
@@ -8,52 +48,40 @@ Turns a SketchUp file into a web page where a character walks inside the space, 
      materials      light bake            lightmap, reflections     collisions
 ```
 
-## Setup
+<p align="center">
+  <img src="docs/media/views-grid.png" alt="Four views of a baked space: aerial orbit with flat CAD plans, automatic hinged doorway, Cycles lightmap with skylight louver shadows, and first-person gallery with HDR probes" width="100%" />
+</p>
 
-Needs Node, [uv](https://docs.astral.sh/uv/) and Blender 5.3. SketchUp is not needed; files must be SketchUp 2021 or later.
-
-```bash
-npm install
-uv venv --python 3.13 && uv pip install -r requirements.txt
-```
-
-Blender is expected at `/Applications/Blender.app`. Set `BLENDER=/path/to/blender` if it is elsewhere.
-
-## Use
-
-```bash
-npm run draft -- input/house.skp                  # writes spaces/house.json and prints what to look at
-npm run space -- spaces/house.json --preview      # quick and rough, to adjust the config
-npm run space -- spaces/house.json                # full quality
-npm run dev                                       # open the URL it prints
-npm run build                                     # static site in web/dist
-```
-
-`.skp` files go in `input/`, which git ignores. Generated spaces are meant to be committed, so that the page runs without rebuilding. The page opens the first of `web/public/spaces/index.json`; `?space=<name>` or the selector opens another.
-
-| Control | Keyboard and mouse | Touch |
-| --- | --- | --- |
-| Walk | `WASD` or arrows | Left stick |
-| Run | `Shift` | Stick pushed to the edge |
-| Look | Drag | Drag |
-| Zoom | Wheel | Pinch |
-| First person | Button | Button |
-| Jump to a place, see it from above | Buttons at the top | Buttons at the top |
-
-Doors open when the character comes near.
+---
 
 ## Share with an agent
 
-The same conversion can be run by a coding agent: the person installs it once, then asks for `/render-fit` and answers its questions.
+The easiest way to run `render-fit` — especially for architects and designers who do not want to memorize terminal flags — is through a coding agent. You install it once, type `/render-fit` (or just ask in plain language), and answer simple questions while the agent handles Blender, Python, and `localhost`.
 
-In Claude Code, add the plugin marketplace and install the plugin:
+### Supported agents at a glance
+
+| Agent | One-time setup | Invoke |
+| --- | --- | --- |
+| **Claude Code** | Plugin commands below (or OS installer for bare `/render-fit`) | `/render-fit` or `/render-fit:render-fit` |
+| **Codex CLI** | macOS / Windows installer below | `$render-fit` (or `/skills`) |
+| **opencode** | macOS / Windows installer below | `/render-fit` |
+| **Pi** | macOS / Windows installer below | `/render-fit` |
+| **Gemini CLI** | macOS / Windows installer below | `/render-fit` |
+
+> **Zero-terminal option:** Paste this single sentence directly into your coding agent chat and let the agent install everything for you:
+>
+> `Install render-fit from https://github.com/maadeval/render-fit (using install.sh on macOS or install.ps1 on Windows) and help me turn a SketchUp .skp file into a walkable web page.`
+
+### Direct install
+
+In **Claude Code**, add the plugin marketplace and install the plugin:
 
 ```
 /plugin marketplace add maadeval/render-fit
 /plugin install render-fit@render-fit-marketplace
 ```
 
-The plugin exposes `/render-fit:render-fit` and the `render-fit` skill. For opencode, Codex CLI, Pi, Gemini CLI and any other agent with a shell, install the CLI once — it puts the skill where the agent reads it and registers `/render-fit` where the agent supports custom commands (Codex CLI uses `$render-fit` or `/skills`):
+The plugin exposes `/render-fit:render-fit` and the `render-fit` skill. For **opencode**, **Codex CLI**, **Pi**, **Gemini CLI** and any other agent with a shell, install the CLI once — it puts the skill where the agent reads it and registers `/render-fit` where the agent supports custom commands (Codex CLI uses `$render-fit` or `/skills`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/maadeval/render-fit/main/install.sh | sh          # macOS
@@ -63,9 +91,11 @@ curl -fsSL https://raw.githubusercontent.com/maadeval/render-fit/main/install.sh
 irm https://raw.githubusercontent.com/maadeval/render-fit/main/install.ps1 | iex                # Windows
 ```
 
+*(Everything installs inside your user folder — `~/.local/render-fit` on macOS, `%LOCALAPPDATA%\render-fit` on Windows — without `sudo` or administrator privileges, including portable Node, `uv`, Python 3.13 and Blender 5.3 if missing.)*
+
 Running the installer once also registers the bare `/render-fit` personal skill and command in Claude Code. Then in the agent, type `/render-fit` (or just ask to turn a `.skp` into a walkable space); the person talks and does not type CLI commands.
 
-The conversation follows `skill/SKILL.md`:
+### What the agent conversation does (`skill/SKILL.md`)
 
 1. `render-fit version --check` (best effort, short timeout). When a newer version exists the agent asks whether to download it; on yes it runs `render-fit update`, re-reads the refreshed `SKILL.md` paths that `update` prints and continues. On no it keeps the installed version and does not ask again in that run; on unknown or offline it continues.
 2. If the CLI is not installed, the agent runs the installer for the OS. Then `render-fit doctor --json`, and `render-fit doctor --install` if something is missing.
@@ -80,11 +110,49 @@ With `--out <dir>`, the chosen folder holds `<dir>/<name>.json`, `<dir>/<name>/`
 ```
 <dir>/
   <name>.json            # config: source, bounds, places, doors, lamps, sun, materials, bake
-  <name>/                # published space: space.json, scene.glb, collision.glb, lightmap.webp, sunlight.webp, drawing.bin, probe-*
+  <name>/                # published space: space.json, scene.json, scene.glb, collision.glb, lightmap.webp, sunlight.webp, drawing.bin, probe-*
   .work/<name>/          # intermediates and blender.log
 ```
 
 `render-fit update` downloads the release tarball from the repo, checks its sha256 and swaps versions atomically; a failed update leaves the installed version untouched, and a successful one refreshes the skill and command copies and reuses tools whose pinned version did not change.
+
+---
+
+## Setup
+
+For contributors or direct CLI usage from a local checkout — needs Node, [uv](https://docs.astral.sh/uv/) and Blender 5.3. SketchUp is not needed; files must be SketchUp 2021 or later.
+
+```bash
+npm install
+uv venv --python 3.13 && uv pip install -r requirements.txt
+```
+
+Blender is expected at `/Applications/Blender.app` on macOS (or discovered from `PATH` / portable tools). Set `BLENDER=/path/to/blender` if it is elsewhere.
+
+## Use
+
+```bash
+npm run draft -- input/house.skp                  # writes spaces/house.json and prints what to look at
+npm run space -- spaces/house.json --preview      # quick and rough, to adjust the config
+npm run space -- spaces/house.json                # full quality
+npm run dev                                       # open the URL it prints
+npm run build                                     # static site in web/dist
+```
+
+`.skp` files go in `input/`, which git ignores. Generated spaces can live in `<dir>` via `--out <dir>` or in `web/public/spaces/<name>` inside a checkout. The page opens the first entry of `web/public/spaces/index.json`; `?space=<name>` or the selector opens another.
+
+| Control | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Walk | `WASD` or arrows | Left stick |
+| Run | `Shift` | Stick pushed to the edge |
+| Look | Drag | Drag |
+| Zoom | Wheel | Pinch |
+| First person | Button | Button |
+| Jump to a place, see it from above | Buttons at the top | Buttons at the top |
+
+Doors open automatically when the character comes near.
+
+---
 
 ## Add a space
 
@@ -93,7 +161,7 @@ With `--out <dir>`, the chosen folder holds `<dir>/<name>.json`, `<dir>/<name>/`
 3. Build with `--preview`, open the page, edit the config and repeat. Coordinates are SketchUp's, in metres, Z up. `.venv/bin/python -I scripts/inspect_skp.py input/<file>.skp` lists what the file contains.
 4. Build without `--preview`. The space is published in `web/public/spaces/<name>`, next to the others.
 
-What the draft works out, and what to review:
+### What `draft` works out automatically, and what to review
 
 | Drafted | From | Review |
 | --- | --- | --- |
@@ -105,6 +173,8 @@ What the draft works out, and what to review:
 | `materials` | Words in their names, in Spanish, English or Portuguese | Glass, metals and anything that looks wrong |
 
 Before baking, `npm run space` checks the config against the geometry and stops if the spawn or a place is inside something solid or closed off from the spawn, has no floor or is out of reach.
+
+### Space config reference
 
 | Field | Meaning |
 | --- | --- |
@@ -124,6 +194,8 @@ Before baking, `npm run space` checks the config against the geometry and stops 
 
 In a pattern, write a literal `[` as `[[]`.
 
+---
+
 ## Heavy models
 
 Nothing to configure: each step has a budget, and a model under it comes out exact.
@@ -137,6 +209,8 @@ Nothing to configure: each step has a budget, and a model under it comes out exa
 | 30 MB for `scene.glb` (`BUDGET` in `scripts/pack_web.mjs`) | Normals and texture coordinates get fewer bits, then textures shrink down to 1000 px per metre; if it still does not fit, the build ends with a warning |
 
 For reference, on an M4 Pro at full quality: a small flat takes 5 minutes and publishes 4 MB; a 308 MB file with 6.9 million placed triangles takes 12 minutes, 8 GB of memory, and its `scene.glb` stays at about 40 MB, over the budget.
+
+---
 
 ## Check
 
@@ -153,9 +227,11 @@ For reference, on an M4 Pro at full quality: a small flat takes 5 minutes and pu
 - The character is the Xbot mannequin from the three.js examples (Mixamo). Check its terms before publishing.
 - [Sculta](https://github.com/wrong-nebula/sculta) is installed to inspect meshes (`npx sculta inspect --yup web/public/spaces/<name>/collision.glb`). It is not a Blender bridge and cannot read `.skp` or bake light, so Blender runs headless from a script.
 
+---
+
 ## Landing
 
-The public bilingual (`ES / EN`) landing page lives in `landing/`, separate from `web/` (and excluded from CLI release tarballs):
+The public bilingual (`ES / EN`) landing page — live at **[render-fit.madeval.dev](https://render-fit.madeval.dev)** — lives in `landing/`, separate from `web/` (and excluded from CLI release tarballs):
 
 ```bash
 npm run landing:dev       # local Vite dev server for landing/
@@ -169,3 +245,10 @@ To regenerate the Cycles pixel-art stickers or the embedded `Atelier Solar` 3D d
 .venv/bin/python -I landing/scripts/make_stickers.py
 .venv/bin/python -I landing/scripts/generate_assets.py
 ```
+
+## License
+
+[MIT](LICENSE) © Mateo Álvarez (`maadeval`).
+
+- Self-hosted **Geist Pixel**, **Geist Sans** and **Geist Mono** fonts in `landing/public/fonts/` are licensed under the [SIL Open Font License 1.1](landing/public/fonts/LICENSE.txt).
+- Demo walker mesh (`walker.glb`) uses the Xbot mannequin from the Three.js / Mixamo examples; review Mixamo terms before commercial redistribution of that character asset.

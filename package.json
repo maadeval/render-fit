@@ -1,7 +1,13 @@
 {
   "name": "render-fit",
-  "private": true,
   "version": "0.1.0",
+  "description": "Turn a SketchUp .skp file into a walkable Three.js web space with light baked in Blender Cycles.",
+  "license": "MIT",
+  "homepage": "https://render-fit.madeval.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/maadeval/render-fit.git"
+  },
   "type": "module",
   "bin": {
     "render-fit": "bin/render-fit.mjs"

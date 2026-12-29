@@ -53,3 +53,25 @@ test('README.md documents sharing render-fit with an agent', async () => {
   assert.ok(section.includes('render-fit version --check'), 'documents the version check');
   assert.ok(section.includes('render-fit update'), 'documents the update command');
 });
+
+test('README.md embeds visual illustrations, walkthrough GIF/MP4, live demo link and LICENSE exists', async () => {
+  const { stat } = await import('node:fs/promises');
+  const { isPackedPath } = await import('../cli/lib/release.mjs');
+  const readme = await read('README.md');
+  const license = await read('LICENSE');
+  assert.ok(license.includes('MIT License'), 'root LICENSE is MIT');
+  assert.ok(readme.includes('https://render-fit.madeval.dev'), 'links to live subdomain');
+
+  for (const media of [
+    'docs/media/banner.png',
+    'docs/media/walkthrough.gif',
+    'docs/media/walkthrough.mp4',
+    'docs/media/pipeline.png',
+    'docs/media/views-grid.png',
+  ]) {
+    assert.ok(readme.includes(media), `README references ${media}`);
+    const info = await stat(path.join(root, media));
+    assert.ok(info.size > 10_000, `${media} exists and is non-trivial`);
+    assert.equal(isPackedPath(media), false, `${media} stays out of the CLI release tarball`);
+  }
+});

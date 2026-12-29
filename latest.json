@@ -1,0 +1,6 @@
+{
+  "version": "0.1.0",
+  "tarball": "https://github.com/maadeval/render-fit/releases/download/v0.1.0/render-fit-0.1.0.tar.gz",
+  "sha256": "33b6a597bb77c78ea2fcccbe9e6e7d5f4d8a93c5c2dcfed323b0d1710c384f06",
+  "notes": "Initial public release: cross-platform render-fit CLI, agent-agnostic /render-fit skill, and Cycles-baked Three.js walkable space viewer."
+}
