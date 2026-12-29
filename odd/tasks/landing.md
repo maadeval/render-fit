@@ -13,8 +13,8 @@ Public bilingual (`ES / EN`) landing page in `landing/` presenting `render-fit` 
 ## Tasks
 
 - [x] **T1** (S1, S2, S3) Self-hosted Geist Pixel fonts, Cycles pixel-art sticker renders, and Cycles-baked `Atelier Solar` 3D demo space (`landing/public/fonts/`, `landing/public/stickers/`, `landing/public/spaces/atelier/`, `landing/scripts/generate_assets.py`). Route: inline (orchestrator). Commit: 12dd908. Risk: none
-- [x] **T2** (S1, S2, S4, S5) Bilingual pixel-art landing page, pipeline & `/render-fit` conversation showcase, per-agent/OS installer hub, Vite build scripts and `test/landing.test.mjs` (`landing/index.html`, `landing/vite.config.js`, `landing/src/{i18n,main,style}.*`, `package.json`, `.gitignore`). Route: inline (orchestrator). Commit: pending-t2. Risk: none
-- [ ] **T3** (S3, S4, S5) Embedded on-demand Three.js walkable 3D viewer (`landing/src/demo-viewer.js`) reusing `web/src/` runtime modules with localized places, auto-door, 1st/3rd person, fullscreen, off-screen pause and reduced-motion/no-WebGL fallback. Route: inline (orchestrator). Commit: pending
+- [x] **T2** (S1, S2, S4, S5) Bilingual pixel-art landing page, pipeline & `/render-fit` conversation showcase, per-agent/OS installer hub, Vite build scripts and `test/landing.test.mjs` (`landing/index.html`, `landing/vite.config.js`, `landing/src/{i18n,main,style}.*`, `package.json`, `.gitignore`). Route: inline (orchestrator). Commit: e3c8c3d. Risk: none
+- [x] **T3** (S3, S4, S5) Embedded on-demand Three.js walkable 3D viewer (`landing/src/demo-viewer.js`) reusing `web/src/` runtime modules with localized places, auto-door, 1st/3rd person, fullscreen, off-screen pause and reduced-motion/no-WebGL fallback. Route: inline (orchestrator). Commit: pending-t3. Risk: none
 - [ ] **T4** (S1-S5) Documentation (`README.md`, `AGENTS.md`), full test suite + release packaging check, and desktop/mobile browser visual + 3D walk verification. Route: inline (orchestrator). Commit: pending
 
 ## Log

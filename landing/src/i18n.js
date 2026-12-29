@@ -160,6 +160,16 @@ export const COPY = {
       lead: 'Una vez instalado, escribís /render-fit (o simplemente pedís convertir un .skp). La skill chequea si hay versión nueva, instala Blender o Python si faltan y te guía con preguntas simples.',
       stepsLabel: 'Conversación real con /render-fit',
       folderTitle: 'Qué queda guardado en tu carpeta',
+      folderTree: `<carpeta>/
+├── casa-patio.json       # places, doors, sun, materials
+├── casa-patio/           # web lista para caminar
+│   ├── space.json
+│   ├── scene.glb
+│   ├── collision.glb
+│   ├── lightmap.webp
+│   ├── sunlight.webp
+│   └── probe-0.hdr
+└── .work/casa-patio/     # intermedios y blender.log`,
       folderNote: 'Podés volver a abrir cualquier espacio cuando quieras sin re-hornear: tu agente corre render-fit preview <carpeta>.',
       updateNote: 'Auto-actualizable: al arrancar consulta si salió una versión nueva en el repositorio y te pregunta antes de actualizar.',
       steps: [
@@ -346,6 +356,16 @@ export const COPY = {
       lead: 'Once installed, type /render-fit (or just ask to turn a .skp into a walkable space). The skill checks for updates, installs Blender or Python if missing, and asks one clear question at a time.',
       stepsLabel: 'Real conversation with /render-fit',
       folderTitle: 'What lives in your destination folder',
+      folderTree: `<folder>/
+├── courtyard-house.json  # places, doors, sun, materials
+├── courtyard-house/      # ready-to-walk web space
+│   ├── space.json
+│   ├── scene.glb
+│   ├── collision.glb
+│   ├── lightmap.webp
+│   ├── sunlight.webp
+│   └── probe-0.hdr
+└── .work/courtyard-house/# intermediates and blender.log`,
       folderNote: 'Reopen any built space anytime without re-baking: your agent runs render-fit preview <folder>.',
       updateNote: 'Self-updating: checks the repo manifest on launch and asks before swapping atomically to a newer release.',
       steps: [

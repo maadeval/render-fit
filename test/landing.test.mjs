@@ -146,7 +146,7 @@ test('S4: bilingual ES/EN copy parity and exact per-agent install commands acros
   }
 });
 
-test('S5: npm run landing:build produces standalone static bundle in landing/dist', async () => {
+test('S5: npm run landing:build produces standalone static bundle in landing/dist with code-split 3D viewer', async () => {
   const res = await runNpm('landing:build');
   assert.equal(res.exitCode, 0, `landing:build failed:\n${res.stdout}\n${res.stderr}`);
   const html = await readFile(path.join(ROOT, 'landing/dist/index.html'), 'utf8');
@@ -154,4 +154,6 @@ test('S5: npm run landing:build produces standalone static bundle in landing/dis
   await access(path.join(ROOT, 'landing/dist/fonts/GeistPixel-Square.woff2'));
   await access(path.join(ROOT, 'landing/dist/stickers/hero-atelier.png'));
   await access(path.join(ROOT, 'landing/dist/spaces/atelier/space.json'));
+  await access(path.join(ROOT, 'landing/dist/character/walker.glb'));
+  assert.ok(res.stdout.includes('demo-viewer'), 'Vite emits lazy code-split demo-viewer chunk');
 });
