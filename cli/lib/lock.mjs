@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -24,29 +24,43 @@ function sleep(ms) {
 const HOLDER = `
 import os, sys, time
 path, mode, result, token = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+beat = result + '.beat'
+def touch():
+    open(beat, 'w').write('1')
+touch()
 open(result, 'w').write('ready')
+last = time.time()
 try:
     handle = open(path, 'a+b')
     if os.name == 'nt':
         import msvcrt
-        handle.seek(0)
         while True:
             try:
+                handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
                 break
             except OSError:
                 if mode != 'blocking':
                     open(result, 'w').write('busy')
                     sys.exit(0)
+                if time.time() - last > 0.5:
+                    touch()
+                    last = time.time()
                 time.sleep(0.05)
     else:
         import fcntl
-        flags = fcntl.LOCK_EX | (0 if mode == 'blocking' else fcntl.LOCK_NB)
-        try:
-            fcntl.flock(handle.fileno(), flags)
-        except OSError:
-            open(result, 'w').write('busy')
-            sys.exit(0)
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if mode != 'blocking':
+                    open(result, 'w').write('busy')
+                    sys.exit(0)
+                if time.time() - last > 0.5:
+                    touch()
+                    last = time.time()
+                time.sleep(0.05)
     handle.seek(0)
     handle.truncate()
     handle.write(token.encode('utf-8'))
@@ -115,21 +129,36 @@ export function acquireLock(file, { blocking = false, python } = {}) {
         outcome = 'timeout';
         break;
       }
+      try {
+        const beat = statSync(`${resultFile}.beat`).mtimeMs;
+        if (Date.now() - beat > 5000) {
+          outcome = 'stalled';
+          break;
+        }
+      } catch {
+        // heartbeat not written yet
+      }
       sleep(5);
     }
     try {
       unlinkSync(resultFile);
+      unlinkSync(`${resultFile}.beat`);
     } catch {
       // already gone
     }
-    if (outcome === 'busy' || outcome === 'error' || outcome === 'timeout') {
+    if (outcome === 'busy' || outcome === 'error' || outcome === 'timeout' || outcome === 'stalled') {
       try {
         child.kill('SIGKILL');
       } catch {
         // already gone
       }
       if (outcome === 'busy') throw new LockedError(`${file} is locked by another process`);
-      throw new Error(`cannot lock ${file}: ${outcome === 'error' ? 'lock helper failed' : 'lock helper timed out'}`);
+      const reasons = {
+        error: 'lock helper failed',
+        timeout: 'lock helper timed out',
+        stalled: 'lock helper stopped responding',
+      };
+      throw new Error(`cannot lock ${file}: ${reasons[outcome]}`);
     }
     let released = false;
     return {
