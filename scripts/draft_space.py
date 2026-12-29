@@ -631,7 +631,11 @@ def main():
         print(f"[draft] look at {line}")
     for line in errors:
         print(f"[draft] to fix before building: {line}")
-    print(f"[draft] then: npm run space -- {shown} --preview")
+    if given.out:
+        out = Path(given.out).resolve()
+        print(f"[draft] then: render-fit preview {path} --out {out}")
+    else:
+        print(f"[draft] then: npm run space -- {shown} --preview")
     sys.exit(1 if errors else 0)
 
 
