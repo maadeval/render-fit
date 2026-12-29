@@ -1,6 +1,5 @@
-import {
-  closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync,
-} from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -13,123 +12,129 @@ export class LockedError extends Error {
 }
 
 const sleepBuffer = new Int32Array(new SharedArrayBuffer(4));
+const READY_TIMEOUT_MS = 1500;
 
 function sleep(ms) {
   Atomics.wait(sleepBuffer, 0, 0, ms);
 }
 
-function pidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === 'EPERM';
-  }
-}
+// The lock is an operating-system file lock held by a small helper process for
+// as long as it lives: the OS releases it when that process ends, so a dead
+// holder never leaves a stale lock and there is no reclaim race.
+const HOLDER = `
+import os, sys, time
+path, mode, result, token = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+open(result, 'w').write('ready')
+handle = open(path, 'a+b')
+if os.name == 'nt':
+    import msvcrt
+    handle.seek(0)
+    while True:
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            break
+        except OSError:
+            if mode != 'blocking':
+                open(result, 'w').write('busy')
+                sys.exit(0)
+            time.sleep(0.05)
+else:
+    import fcntl
+    flags = fcntl.LOCK_EX | (0 if mode == 'blocking' else fcntl.LOCK_NB)
+    try:
+        fcntl.flock(handle.fileno(), flags)
+    except OSError:
+        open(result, 'w').write('busy')
+        sys.exit(0)
+handle.seek(0)
+handle.truncate()
+handle.write(token.encode('utf-8'))
+handle.flush()
+open(result, 'w').write('ok')
+sys.stdin.read()
+`.trim();
 
-function readHolder(file) {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-function isStale(file, holder) {
-  if (holder && Number.isInteger(holder.pid)) {
-    const local = !holder.host || holder.host === os.hostname();
-    return local && !pidAlive(holder.pid);
-  }
-  try {
-    return Date.now() - statSync(file).mtimeMs > 1000;
-  } catch {
-    return true;
-  }
-}
-
-// Take a stale lock away without racing another process that does the same:
-// the file is renamed to a private tombstone first (only one rename wins), and
-// the tombstone is dropped only when it still holds the stale snapshot; a lock
-// created in between is put back with link() so no fresh owner loses it.
-function reclaimStale(file) {
-  let raw;
-  try {
-    raw = readFileSync(file, 'utf8');
-  } catch {
-    return;
-  }
-  if (!isStale(file, readHolder(file))) return;
-  const tomb = `${file}.stale-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  try {
-    renameSync(file, tomb);
-  } catch (error) {
-    if (error.code === 'ENOENT') return;
-    throw error;
-  }
-  let moved = null;
-  try {
-    moved = readFileSync(tomb, 'utf8');
-  } catch {
-    moved = null;
-  }
-  if (moved !== raw) {
-    try {
-      linkSync(tomb, file);
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-  }
-  try {
-    unlinkSync(tomb);
-  } catch {
-    // already gone
-  }
+function pythonCandidates(explicit) {
+  return [...new Set([process.env.RENDER_FIT_PYTHON, explicit, 'python3', 'python'].filter(Boolean))];
 }
 
 /**
- * Cross-platform file lock: the file holds the owner's pid so a lock left by a
- * dead process is recovered. Non-blocking by default; blocking polls.
+ * Cross-platform file lock held through an operating-system lock in a helper
+ * process. Non-blocking by default; blocking waits for the current holder.
  */
-export function acquireLock(file, { blocking = false, poll = 50 } = {}) {
+export function acquireLock(file, { blocking = false, python } = {}) {
   mkdirSync(path.dirname(file), { recursive: true });
-  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const content = JSON.stringify({ pid: process.pid, host: os.hostname(), token, time: Date.now() });
-  for (;;) {
+  const token = JSON.stringify({
+    pid: process.pid,
+    host: os.hostname(),
+    token: `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    time: Date.now(),
+  });
+  const mode = blocking ? 'blocking' : 'nonblocking';
+  const resultFile = `${file}.acquire-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+  for (const interpreter of pythonCandidates(python)) {
+    let child;
     try {
-      const fd = openSync(file, 'wx');
-      try {
-        writeSync(fd, content);
-      } finally {
-        closeSync(fd);
-      }
-      let released = false;
-      return {
-        path: file,
-        token,
-        release() {
-          if (released) return;
-          released = true;
-          try {
-            const current = readHolder(file);
-            if (current && current.token === token) unlinkSync(file);
-          } catch {
-            // Already removed by a recovery step.
-          }
-        },
-      };
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const holder = readHolder(file);
-      if (isStale(file, holder)) {
-        reclaimStale(file);
-        sleep(poll);
-        continue;
-      }
-      if (!blocking) {
-        throw new LockedError(`${file} is locked by process ${holder?.pid ?? 'unknown'}`);
-      }
-      sleep(poll);
+      child = spawn(interpreter, ['-I', '-c', HOLDER, file, mode, resultFile, token], {
+        stdio: ['pipe', 'ignore', 'ignore'],
+        windowsHide: true,
+      });
+    } catch {
+      continue;
     }
+    child.on('error', () => {
+      // missing interpreters are skipped below
+    });
+    if (!child.pid) continue;
+    child.unref();
+    const started = Date.now();
+    while (!existsSync(resultFile) && Date.now() - started < READY_TIMEOUT_MS) sleep(5);
+    if (!existsSync(resultFile)) {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // already gone
+      }
+      continue;
+    }
+    let outcome = 'ready';
+    for (;;) {
+      try {
+        outcome = readFileSync(resultFile, 'utf8').trim();
+      } catch {
+        outcome = 'ready';
+      }
+      if (outcome === 'ok' || outcome === 'busy') break;
+      sleep(5);
+    }
+    try {
+      unlinkSync(resultFile);
+    } catch {
+      // already gone
+    }
+    if (outcome === 'busy') {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // already gone
+      }
+      throw new LockedError(`${file} is locked by another process`);
+    }
+    let released = false;
+    return {
+      path: file,
+      token,
+      release() {
+        if (released) return;
+        released = true;
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // already gone
+        }
+      },
+    };
   }
+  throw new Error(`cannot lock ${file}: no python interpreter found`);
 }

@@ -3,6 +3,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { acquireLock } from './lock.mjs';
+import { pythonPath } from './run.mjs';
 
 function moveSync(src, dest, ops = {}) {
   const rename = ops.renameSync ?? renameSync;
@@ -68,7 +69,9 @@ export function publish(layout, name, ops = {}) {
   let lock = null;
   try {
     mkdirSync(layout.spacesDir, { recursive: true });
-    if (layout.indexLock) lock = acquireLock(layout.indexLock, { blocking: true });
+    if (layout.indexLock) {
+      lock = acquireLock(layout.indexLock, { blocking: true, python: ops.python ?? pythonPath(layout.root) });
+    }
     recoverPrevious(layout, ops);
     if (layout.index) {
       const space = JSON.parse(readFileSync(path.join(layout.out, 'space.json'), 'utf8'));

@@ -116,7 +116,7 @@ export async function run(argv, { root = ROOT, cwd = process.cwd(), env = proces
   mkdirSync(layout.work, { recursive: true });
   let lock;
   try {
-    lock = acquireLock(layout.buildLock);
+    lock = acquireLock(layout.buildLock, { python });
   } catch (error) {
     if (error instanceof LockedError || error.code === 'ELOCKED') {
       process.stderr.write(`${name} is already being built\n`);

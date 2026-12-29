@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,11 +25,16 @@ const FAKE_BLENDER = `#!/bin/sh
 exec node "$FAKE_ROOT/fake-blender.mjs" "$@"
 `;
 
-const FAKE_PYTHON_JS = `import { appendFileSync, copyFileSync } from 'node:fs';
+const FAKE_PYTHON_JS = `import { spawnSync } from 'node:child_process';
+import { appendFileSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
 const args = process.argv.slice(2);
 const script = args[1];
 const rest = args.slice(2);
+if (script === '-c' && rest[0] && rest[0].includes('msvcrt')) {
+  const result = spawnSync('python3', ['-I', '-c', ...rest], { stdio: 'inherit' });
+  process.exit(result.status ?? 1);
+}
 const root = process.env.FAKE_ROOT;
 const name = script === '-c' ? 'warning' : path.basename(script);
 appendFileSync(path.join(root, 'steps.log'), name + '\\n');
@@ -101,6 +106,7 @@ process.exitCode = code;`;
     env: {
       ...process.env,
       BLENDER: blender,
+      RENDER_FIT_PYTHON: 'python3',
       FAKE_ROOT: root,
       FAKE_CWD: cwd,
       FAKE_WARN: '1',
@@ -164,8 +170,8 @@ test('build in the repo layout publishes and upserts the index', { skip: process
     { name: 'house', title: 'Repo house' },
   ]);
   assert.equal(JSON.parse(readFileSync(path.join(spaces, 'house', 'space.json'), 'utf8')).title, 'Repo house');
-  assert.equal(existsSync(path.join(root, 'work', 'index.lock')), false);
-  assert.equal(existsSync(path.join(root, 'work', 'house', 'build.lock')), false);
+  assert.deepEqual(readdirSync(path.join(root, 'work')).filter((name) => name.includes('.acquire-')), []);
+  assert.deepEqual(readdirSync(path.join(root, 'work', 'house')).filter((name) => name.includes('.acquire-')), []);
   assert.equal(steps(root).includes('blender'), true);
 });
 

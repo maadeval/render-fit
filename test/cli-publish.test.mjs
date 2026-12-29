@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync as fsRenameSync, rmSync, writeFileSync,
+  existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, renameSync as fsRenameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,7 +65,7 @@ test('publish replaces the space and upserts the repo index in order', async (t)
   assert.equal(existsSync(layout.previous), false);
   assert.equal(existsSync(layout.out), false);
   assert.equal(existsSync(layout.workIndex), false);
-  assert.equal(existsSync(layout.indexLock), false);
+  assert.deepEqual(readdirSync(path.dirname(layout.indexLock)).filter((n) => n.includes('.acquire-')), []);
 });
 
 test('publish appends a new space and keeps existing entries', async (t) => {
@@ -112,7 +112,7 @@ test('a failed index swap restores the previous space and keeps the old index', 
   assert.equal(existsSync(path.join(layout.publicDir, 'new.txt')), false);
   assert.equal(readFileSync(layout.index, 'utf8'), oldIndex);
   assert.equal(existsSync(layout.previous), false);
-  assert.equal(existsSync(layout.indexLock), false);
+  assert.deepEqual(readdirSync(path.dirname(layout.indexLock)).filter((n) => n.includes('.acquire-')), []);
 });
 
 test('a failed space swap restores the previous space', async (t) => {
