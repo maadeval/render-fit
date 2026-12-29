@@ -14,8 +14,8 @@ Public bilingual (`ES / EN`) landing page in `landing/` presenting `render-fit` 
 
 - [x] **T1** (S1, S2, S3) Self-hosted Geist Pixel fonts, Cycles pixel-art sticker renders, and Cycles-baked `Atelier Solar` 3D demo space (`landing/public/fonts/`, `landing/public/stickers/`, `landing/public/spaces/atelier/`, `landing/scripts/generate_assets.py`). Route: inline (orchestrator). Commit: 12dd908. Risk: none
 - [x] **T2** (S1, S2, S4, S5) Bilingual pixel-art landing page, pipeline & `/render-fit` conversation showcase, per-agent/OS installer hub, Vite build scripts and `test/landing.test.mjs` (`landing/index.html`, `landing/vite.config.js`, `landing/src/{i18n,main,style}.*`, `package.json`, `.gitignore`). Route: inline (orchestrator). Commit: e3c8c3d. Risk: none
-- [x] **T3** (S3, S4, S5) Embedded on-demand Three.js walkable 3D viewer (`landing/src/demo-viewer.js`) reusing `web/src/` runtime modules with localized places, auto-door, 1st/3rd person, fullscreen, off-screen pause and reduced-motion/no-WebGL fallback. Route: inline (orchestrator). Commit: pending-t3. Risk: none
-- [ ] **T4** (S1-S5) Documentation (`README.md`, `AGENTS.md`), full test suite + release packaging check, and desktop/mobile browser visual + 3D walk verification. Route: inline (orchestrator). Commit: pending
+- [x] **T3** (S3, S4, S5) Embedded on-demand Three.js walkable 3D viewer (`landing/src/demo-viewer.js`) reusing `web/src/` runtime modules with localized places, auto-door, 1st/3rd person, fullscreen, off-screen pause and reduced-motion/no-WebGL fallback. Route: inline (orchestrator). Commit: b5017a2. Risk: none
+- [x] **T4** (S1-S5) Documentation (`README.md`, `AGENTS.md`), full test suite + release packaging check, and desktop/mobile browser visual + 3D walk verification. Route: inline (orchestrator). Commit: final slice on `feat/landing`. Risk: none
 
 ## Log
 
@@ -27,3 +27,8 @@ Public bilingual (`ES / EN`) landing page in `landing/` presenting `render-fit` 
   3. Demo: `"Ambos: showcase pixel-art + visor 3D interactivo"`
   4. Idioma: `"Bilingüe (selector ES / EN)"`
 - **L4** Slice boundary note: `feat/landing` branches from `feat/share-render-fit` (`47f54d7`), which carries the unpushed prior feature commits since `origin/main`; landing work itself is committed in small ~300–500 line work-unit commits (`T1`–`T4`), and delivery shape (chained PRs vs single PR) remains a human decision at publish time.
+- **L5** Verification (inline orchestrator, 2026-12-29):
+  - `npm test`: 83/83 passing (78 existing CLI/install/release/skill/docs tests + 5 new `test/landing.test.mjs` specs S1–S5).
+  - `npm run landing:build`: clean production bundle in `landing/dist/` (`index.html` 13.7 KB, CSS 17.5 KB, initial JS 32.2 KB, lazy code-split `demo-viewer` 762.8 KB).
+  - Release isolation: `node scripts/release.mjs --dist <tmp>` produced tarball with `0` `landing/` entries.
+  - Browser & WebGL walk verification (`127.0.0.1:4187`): all 4 self-hosted Geist fonts (`Geist Pixel`, `Geist Pixel Grid`, `Geist Sans`, `Geist Mono`) loaded; all 4 Cycles pixel-art stickers visually verified; ES/EN switch updates copy, room labels, and folder tree; Copy button sets `Copiado ✓` / `Copied ✓`; 390×844 mobile viewport passes with `scrollWidth === 390` (zero horizontal overflow) in ES and EN; live `Atelier Solar` WebGL walkthrough walked from `Patio` `[-0.08, 0, -2.55]` through hinged `PuertaPatio` into `Estudio` `[-0.08, 0, 2.33]` with `minY = 0` (no falls) and `maxDoorAngle = 1.60 rad` (~91.7° automatic door swing).

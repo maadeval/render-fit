@@ -152,3 +152,20 @@ For reference, on an M4 Pro at full quality: a small flat takes 5 minutes and pu
 - What SketchUp hides (tags and entities) is not exported.
 - The character is the Xbot mannequin from the three.js examples (Mixamo). Check its terms before publishing.
 - [Sculta](https://github.com/wrong-nebula/sculta) is installed to inspect meshes (`npx sculta inspect --yup web/public/spaces/<name>/collision.glb`). It is not a Blender bridge and cannot read `.skp` or bake light, so Blender runs headless from a script.
+
+## Landing
+
+The public bilingual (`ES / EN`) landing page lives in `landing/`, separate from `web/` (and excluded from CLI release tarballs):
+
+```bash
+npm run landing:dev       # local Vite dev server for landing/
+npm run landing:build     # static production bundle in landing/dist
+npm run landing:preview   # serve landing/dist locally
+```
+
+To regenerate the Cycles pixel-art stickers or the embedded `Atelier Solar` 3D demo space after changing `landing/scripts/`:
+
+```bash
+.venv/bin/python -I landing/scripts/make_stickers.py
+.venv/bin/python -I landing/scripts/generate_assets.py
+```
