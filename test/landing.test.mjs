@@ -115,6 +115,11 @@ test('S3: Cycles-baked Atelier Solar 3D demo space has required GLBs, lightmaps,
   }
   const walker = await stat(path.join(ROOT, 'landing/public/character/walker.glb'));
   assert.ok(walker.size > 100_000, 'walker.glb character exists in landing/public');
+
+  const css = await readFile(path.join(ROOT, 'landing/src/style.css'), 'utf8');
+  const stickRule = css.match(/\.demo-stick\s*\{([^}]*)\}/)?.[1] || '';
+  assert.ok(stickRule.includes('touch-action: none'), '.demo-stick enables touch dragging');
+  assert.ok(!stickRule.includes('pointer-events: none'), '.demo-stick receives pointer events');
 });
 
 test('S4: bilingual ES/EN copy parity and exact per-agent install commands across macOS and Windows', async () => {
